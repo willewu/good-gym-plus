@@ -1,0 +1,152 @@
+package com.goodgym.cam
+
+import android.util.Log
+import java.io.BufferedOutputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 极简 MJPEG over HTTP 服务。
+ *  - GET /video   multipart/x-mixed-replace，与 tools/fake_phone_mjpeg.py 协议一致
+ *  - GET /status  JSON
+ * 单客户端：新连接会踢掉旧连接（健身场景一对一）。
+ */
+class MjpegServer(
+    private val port: Int = 8080,
+    private val peerAllowed: (InetAddress) -> Pair<Boolean, String>
+) {
+    companion object {
+        private const val TAG = "MjpegServer"
+        private const val BOUNDARY = "frame"
+    }
+
+    private var serverSocket: ServerSocket? = null
+    private var acceptThread: Thread? = null
+    private val running = AtomicBoolean(false)
+    private val latest = AtomicReference<ByteArray?>(null)
+    private val frameLock = Object()
+    private var frameSeq = 0
+    @Volatile private var client: Socket? = null
+
+    @Volatile var clientCount = 0
+        private set
+    @Volatile var statusJson: String = "{}"
+
+    fun start() {
+        if (!running.compareAndSet(false, true)) return
+        acceptThread = Thread({
+            try {
+                val socket = ServerSocket(port)
+                serverSocket = socket
+                Log.i(TAG, "listening on $port")
+                while (running.get()) {
+                    val peer = try {
+                        socket.accept()
+                    } catch (error: Exception) {
+                        if (running.get()) Log.w(TAG, "accept: ${error.message}")
+                        break
+                    }
+                    val (allowed, reason) = peerAllowed(peer.inetAddress)
+                    if (!allowed) {
+                        Log.w(TAG, "rejected ${peer.inetAddress.hostAddress}: $reason")
+                        try { peer.close() } catch (_: Exception) {}
+                        continue
+                    }
+                    Thread({ serve(peer) }, "mjpeg-client").apply { isDaemon = true; start() }
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "server loop: ${error.message}")
+            }
+        }, "mjpeg-accept").apply { isDaemon = true; start() }
+    }
+
+    fun stop() {
+        running.set(false)
+        try { serverSocket?.close() } catch (_: Exception) {}
+        try { client?.close() } catch (_: Exception) {}
+        serverSocket = null
+        acceptThread = null
+        client = null
+        clientCount = 0
+    }
+
+    /** 相机线程调用；只保留最新一帧，旧帧自然被覆盖（背压） */
+    fun submitFrame(jpeg: ByteArray) {
+        synchronized(frameLock) {
+            latest.set(jpeg)
+            frameSeq++
+            frameLock.notifyAll()
+        }
+    }
+
+    private fun serve(socket: Socket) {
+        try {
+            socket.tcpNoDelay = true
+            val reader = socket.getInputStream().bufferedReader()
+            val requestLine = reader.readLine() ?: return
+            var line = reader.readLine()
+            while (!line.isNullOrEmpty()) line = reader.readLine()
+            val path = requestLine.split(' ').getOrNull(1) ?: "/"
+            val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
+
+            when {
+                path.startsWith("/status") -> {
+                    val body = statusJson.toByteArray()
+                    out.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                            "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray()
+                    )
+                    out.write(body)
+                    out.flush()
+                }
+                path.startsWith("/video") -> stream(out, socket)
+                else -> {
+                    out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.flush()
+                }
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "serve: ${error.message}")
+        } finally {
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun stream(out: OutputStream, socket: Socket) {
+        client?.let { try { it.close() } catch (_: Exception) {} }
+        client = socket
+        clientCount = 1
+        out.write(
+            ("HTTP/1.1 200 OK\r\n" +
+                "Content-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
+                "Cache-Control: no-store\r\nPragma: no-cache\r\nConnection: close\r\n\r\n").toByteArray()
+        )
+        out.flush()
+
+        var lastSeq = -1
+        while (running.get() && !socket.isClosed) {
+            val (seq, jpeg) = awaitFrame(lastSeq)
+            if (jpeg == null || seq == lastSeq) continue
+            lastSeq = seq
+            out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.size}\r\n\r\n".toByteArray())
+            out.write(jpeg)
+            out.write("\r\n".toByteArray())
+            out.flush()
+        }
+        client = null
+        clientCount = 0
+    }
+
+    private fun awaitFrame(lastSeq: Int): Pair<Int, ByteArray?> {
+        synchronized(frameLock) {
+            if (frameSeq == lastSeq) {
+                try { frameLock.wait(1000) } catch (_: InterruptedException) {}
+            }
+            return frameSeq to latest.get()
+        }
+    }
+}

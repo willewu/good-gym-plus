@@ -56,6 +56,11 @@ class MenuManager:
         camera_mode_action = QAction(T.get("camera_mode"), self.main_window)
         camera_mode_action.triggered.connect(self.main_window.switch_to_camera_mode)
         tools_menu.addAction(camera_mode_action)
+
+        # 手机摄像头（局域网 MJPEG 推流）
+        phone_stream_action = QAction(T.get("phone_stream"), self.main_window)
+        phone_stream_action.triggered.connect(self.main_window.show_phone_stream_dialog)
+        tools_menu.addAction(phone_stream_action)
         
         # 模式菜单
         mode_menu = menubar.addMenu(T.get("mode_menu"))

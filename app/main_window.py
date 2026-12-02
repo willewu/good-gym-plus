@@ -171,6 +171,7 @@ class WorkoutTrackerApp(QMainWindow):
         self.rotation_mode = True
         self.mirror_mode = True
         self.current_video_file = None
+        self.current_stream_url = None
         self.is_camera_source = True
         
     
@@ -490,6 +491,19 @@ class WorkoutTrackerApp(QMainWindow):
     def change_camera(self, index):
         """切换摄像头"""
         self.video_processor.change_camera(index)
+
+    def switch_to_stream_mode(self, url):
+        """切换到手机摄像头网络流"""
+        self.video_processor.switch_to_stream_mode(url)
+
+    def show_phone_stream_dialog(self):
+        """打开「连接手机摄像头」对话框，选中后切到网络流"""
+        from app.phone_stream_dialog import PhoneStreamDialog
+        from core.phone_discovery import PhoneDiscovery
+        discovery = PhoneDiscovery()
+        dialog = PhoneStreamDialog(self, discovery=discovery)
+        if dialog.exec_() and dialog.selected_url:
+            self.switch_to_stream_mode(dialog.selected_url)
     
     def toggle_rotation(self, rotate):
         """切换视频旋转模式"""

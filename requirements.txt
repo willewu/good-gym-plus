@@ -7,3 +7,4 @@ tqdm
 pyinstaller>=5.0.0
 Pillow>=8.0.0
 requests>=2.25.0
+zeroconf>=0.39  # 可选：手机摄像头自动发现（缺失时退化为手动输入 IP）

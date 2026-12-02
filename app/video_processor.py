@@ -333,6 +333,27 @@ class VideoProcessor:
             self.main_window.status_rail.update_camera(index)
         QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
         self.main_window.statusBar.showMessage(f"Switched to camera {index}")
+
+    def switch_to_stream_mode(self, url):
+        """把视频源切换到手机 MJPEG 网络流（与 change_camera 同套路）"""
+        try:
+            self.main_window.suspend_video_processing = True
+            self.reset_pose_cache()
+            self.main_window.reset_exercise_state()
+            self.main_window.is_camera_source = False
+            self.main_window.current_video_file = None
+            self.main_window.current_stream_url = url
+            self.main_window.statusBar.showMessage(T.get('connecting_stream') + url)
+            self.main_window.video_thread.set_stream(url)
+            self.main_window.video_thread.set_rotation(self.main_window.rotation_mode)
+            self.main_window.video_thread.set_mirror(self.main_window.mirror_mode)
+            if hasattr(self.main_window, "status_rail"):
+                self.main_window.status_rail.update_camera(T.get('phone_stream'))
+            QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
+        except Exception as error:
+            self.main_window.suspend_video_processing = False
+            print(f"Error switching to stream: {error}")
+            self.main_window.statusBar.showMessage(f"{T.get('stream_disconnected')}: {error}")
     
     def toggle_rotation(self, rotate):
         """切换视频旋转模式"""

@@ -373,6 +373,63 @@ class Translations:
             "zh": "视频已加载: ",
             "en": "Video loaded: ",
         },
+        # 手机摄像头（局域网 MJPEG 推流）
+        "phone_stream": {
+            "zh": "连接手机摄像头",
+            "en": "Connect Phone Camera",
+        },
+        "phone_stream_hint": {
+            "zh": "手机与电脑必须连接同一个 WiFi。先在手机上启动推流，再在这里点选或输入手机显示的 IP。",
+            "en": "Phone and PC must be on the same WiFi. Start streaming on the phone, then pick or type the IP shown there.",
+        },
+        "discovered_devices": {
+            "zh": "发现的设备:",
+            "en": "Discovered devices:",
+        },
+        "discovery_unavailable": {
+            "zh": "未发现设备。自动发现要求同一网段且路由器未开启客户端隔离；也可以直接手动输入 IP。",
+            "en": "No devices found. Auto-discovery needs the same subnet and no client isolation; you can also type the IP manually.",
+        },
+        "manual_ip": {
+            "zh": "手动 IP:",
+            "en": "Manual IP:",
+        },
+        "test_connection": {
+            "zh": "测试连接",
+            "en": "Test",
+        },
+        "connect": {
+            "zh": "连接",
+            "en": "Connect",
+        },
+        "need_ip": {
+            "zh": "请先填写手机的 IP 地址",
+            "en": "Please enter the phone IP first",
+        },
+        "probing": {
+            "zh": "正在测试连接…",
+            "en": "Testing connection...",
+        },
+        "probe_failed_open": {
+            "zh": "打不开视频流，请检查 IP、端口和手机是否已开始推流",
+            "en": "Cannot open the stream. Check the IP, port and whether the phone is streaming",
+        },
+        "probe_no_frame": {
+            "zh": "已连上但收不到画面",
+            "en": "Connected but no frames received",
+        },
+        "probe_ok": {
+            "zh": "连接成功 {0}x{1}",
+            "en": "Connected {0}x{1}",
+        },
+        "connecting_stream": {
+            "zh": "正在连接手机摄像头: ",
+            "en": "Connecting phone camera: ",
+        },
+        "stream_disconnected": {
+            "zh": "手机摄像头连接中断",
+            "en": "Phone camera disconnected",
+        },
         
         # Model related
         "model_type": {

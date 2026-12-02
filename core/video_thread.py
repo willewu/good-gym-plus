@@ -16,6 +16,7 @@ class VideoThread(QThread):
         self._run_flag = True
         self.buffer_size = 1  # Buffer size, set to 1 to avoid delay
         self.video_file = None  # Local video file path
+        self.stream_url = None  # Phone MJPEG stream (http://ip:port/video)
         self.is_camera = True  # Whether to use camera
         self.fps = 30  # Default frame rate
         self.loop_video = False  # Control whether to loop video playback
@@ -38,12 +39,26 @@ class VideoThread(QThread):
             self.wait()
         self.camera_id = camera_id
         self.video_file = None  # Clear video file path
+        self.stream_url = None  # Clear stream source
         self.is_camera = True  # Switch back to camera mode
         self._logged_frame_shape = False
         self.mark_frame_processed()
         self._run_flag = True
         self.start()
     
+    def set_stream(self, url):
+        """Switch to a phone MJPEG stream such as http://192.168.1.23:8080/video."""
+        if self.isRunning():
+            self._run_flag = False
+            self.wait()
+        self.stream_url = url
+        self.video_file = None
+        self.is_camera = False
+        self._logged_frame_shape = False
+        self.mark_frame_processed()
+        self._run_flag = True
+        self.start()
+
     def set_rotation(self, rotate):
         """Set whether to rotate video"""
         self.rotate = rotate
@@ -139,6 +154,7 @@ class VideoThread(QThread):
             self._run_flag = False
             self.wait()
         self.video_file = file_path
+        self.stream_url = None  # Clear stream source
         self.is_camera = False  # Switch to video file mode
         self.loop_video = loop  # Set whether to loop playback
         self.video_ended = False  # Reset video end flag
@@ -211,8 +227,83 @@ class VideoThread(QThread):
             # Use default values when error occurs
             self.rotate = False
     
+    def _sleep_interruptible(self, seconds):
+        """Sleep in small slices so stop() stays responsive."""
+        deadline = time.time() + seconds
+        while self._run_flag and time.time() < deadline:
+            time.sleep(0.05)
+        return not self._run_flag
+
+    def _run_stream(self):
+        """MJPEG over HTTP source with exponential-backoff reconnect."""
+        backoff = 1.0
+        emit_interval = 1.0 / max(self.max_emit_fps, 1)
+        stats_start = time.perf_counter()
+        emitted = 0
+        fps_display = 0.0
+        last_emit = 0.0
+
+        while self._run_flag and self.stream_url:
+            url = self.stream_url
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            if not cap.isOpened():
+                cap.release()
+                print(f"Stream unavailable, retry in {backoff:.0f}s: {url}")
+                if self._sleep_interruptible(backoff):
+                    break
+                backoff = min(backoff * 2, 8.0)
+                continue
+
+            print(f"Stream connected: {url}")
+            backoff = 1.0
+            stall_since = None
+            while self._run_flag and self.stream_url == url:
+                ret, frame = cap.read()
+                now = time.perf_counter()
+                if not ret or frame is None:
+                    # MJPEG 偶尔给空帧；连续 1.5s 读不到才判定断线
+                    if stall_since is None:
+                        stall_since = now
+                    elif now - stall_since > 1.5:
+                        print("Stream stalled, reconnecting")
+                        break
+                    time.sleep(0.02)
+                    continue
+                stall_since = None
+
+                if now - last_emit < emit_interval:
+                    continue
+                if not self._try_mark_frame_pending():
+                    continue
+
+                display_frame = frame.copy()
+                if self.rotate:
+                    display_frame = cv2.rotate(display_frame, cv2.ROTATE_90_CLOCKWISE)
+                if self.mirror:
+                    display_frame = cv2.flip(display_frame, 1)
+                inference_frame = self._resize_for_inference(display_frame)
+
+                emitted += 1
+                last_emit = now
+                elapsed = now - stats_start
+                if elapsed >= 1.0:
+                    fps_display = emitted / elapsed
+                    emitted = 0
+                    stats_start = now
+                self.change_pixmap_signal.emit(display_frame, inference_frame, fps_display)
+
+            cap.release()
+            if self._run_flag and self.stream_url:
+                if self._sleep_interruptible(backoff):
+                    break
+                backoff = min(backoff * 2, 8.0)
+
     def run(self):
         """Main thread loop"""
+        if self.stream_url:
+            self._run_stream()
+            return
+
         # Open video source based on mode (camera or file)
         if self.is_camera:
             if not self._open_best_camera_capture():
