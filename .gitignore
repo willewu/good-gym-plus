@@ -123,5 +123,8 @@ core/__pycache__
 Good-GYM-Web
 Good-GYM.zip*
 
+# 帧级判定日志（run.py --frame-log 的输出目录）
+logs/
+
 AGENTS.md
 CLAUDE.md

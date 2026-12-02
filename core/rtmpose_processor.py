@@ -226,18 +226,22 @@ class RTMPoseProcessor:
             
             # Get counting method
             count_method = count_method_map.get(exercise_type)
-            if count_method:
+            if count_method is not None:
                 current_angle = count_method(keypoints)
-                
-                # Get angle_point from config
-                if current_angle is not None and exercise_type in self.exercise_configs:
-                    angle_point_indices = self.exercise_configs[exercise_type].get('angle_point', [])
-                    if len(angle_point_indices) == 3:
-                        angle_point = [
-                            keypoints[angle_point_indices[0]],
-                            keypoints[angle_point_indices[1]],
-                            keypoints[angle_point_indices[2]]
-                        ]
+            elif exercise_type in self.exercise_counter.exercise_configs:
+                # 只写进 exercises.json、没有专属包装方法的新动作回落到通用计数路径。
+                # 否则它会出现在运动类型下拉菜单里，却永远不会计数。
+                current_angle = self.exercise_counter.count_exercise(keypoints, exercise_type)
+
+            # Get angle_point from config（两条路径共用）
+            if current_angle is not None and exercise_type in self.exercise_configs:
+                angle_point_indices = self.exercise_configs[exercise_type].get('angle_point', [])
+                if len(angle_point_indices) == 3:
+                    angle_point = [
+                        keypoints[angle_point_indices[0]],
+                        keypoints[angle_point_indices[1]],
+                        keypoints[angle_point_indices[2]]
+                    ]
         except Exception as e:
             print(f"Error calculating exercise angle: {e}")
             

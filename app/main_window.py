@@ -563,6 +563,11 @@ class WorkoutTrackerApp(QMainWindow):
         """关闭窗口时清理资源"""
         if self.video_thread.isRunning():
             self.video_thread.stop()
-        
-        
+
+        # 关闭帧级判定日志，确保 CSV 完整落盘
+        frame_logger = getattr(self.exercise_counter, "frame_logger", None)
+        if frame_logger is not None:
+            frame_logger.close()
+            print(f"Frame log saved: {frame_logger.path}")
+
         event.accept() 

@@ -453,6 +453,8 @@ class VideoProcessor:
 
             # 更新RTMPose处理器设备
             self.main_window.pose_processor.update_device(device)
+            # 换设备同样会改变推理输入尺度链路，比值参考值一并重估
+            self.main_window.exercise_counter.reset_pose_reference()
 
             # 重新初始化视频线程
             self.main_window.setup_video_thread()
@@ -471,6 +473,7 @@ class VideoProcessor:
             try:
                 self.main_window.device = old_device
                 self.main_window.pose_processor.update_device(old_device)
+                self.main_window.exercise_counter.reset_pose_reference()
                 self.main_window.setup_video_thread()
                 QTimer.singleShot(500, self.main_window.start_video)
                 self.main_window.statusBar.showMessage(f"Rolled back to {old_device}")
@@ -502,6 +505,8 @@ class VideoProcessor:
 
             # 更新RTMPose处理器模式
             self.main_window.pose_processor.update_model(model_mode)
+            # 换档会改变关键点投影比例，比值门参考值必须重估
+            self.main_window.exercise_counter.reset_pose_reference()
 
             # 重新初始化视频线程
             self.main_window.setup_video_thread()
@@ -524,6 +529,7 @@ class VideoProcessor:
             try:
                 self.main_window.model_mode = old_model_mode
                 self.main_window.pose_processor.update_model(old_model_mode)
+                self.main_window.exercise_counter.reset_pose_reference()
                 self.main_window.setup_video_thread()
                 QTimer.singleShot(500, self.main_window.start_video)
                 self.main_window.statusBar.showMessage(f"Rolled back to RTMPose {old_model_mode} mode")

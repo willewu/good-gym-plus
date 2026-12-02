@@ -67,10 +67,27 @@
       },
       "is_leg_exercise": false,
       "angle_point": [
-        5,
-        11,
-        12
-      ]
+        6,
+        12,
+        16
+      ],
+      "min_engage_time": 0.12,
+      "rise_gate": true,
+      "rise_lying": 0.35,
+      "rise_active": 0.45,
+      "ratio_gate": true,
+      "ratio_points": {
+        "torso": [
+          5,
+          11
+        ],
+        "thigh": [
+          11,
+          13
+        ]
+      },
+      "ratio_tolerance": 0.3,
+      "ratio_reference_frames": 15
     },
     "bicep_curl": {
       "name_zh": "弯举",
