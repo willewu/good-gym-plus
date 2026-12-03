@@ -68,7 +68,7 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
 ---
 
-<img src="assets/demo-en.gif" width="800px" alt="Demo"> <img src="assets/demo-status-en.gif" width="800px" alt="Status demo">
+<img src="https://raw.githubusercontent.com/yo-WASSUP/Good-GYM/master/assets/demo-en.gif" width="800px" alt="Demo"> <img src="assets/demo-status-en.gif" width="800px" alt="Status demo">
 
 ## ✨ Features
 
