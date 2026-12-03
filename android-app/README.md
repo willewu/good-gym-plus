@@ -19,7 +19,23 @@ gradlew.bat :app:assembleDebug
 
 1. `adb install -r app\build\outputs\apk\debug\app-debug.apk`，或直接把 APK 传到手机安装。
 2. 手机与电脑连接**同一个 WiFi**（手机开热点、电脑连手机热点也算同一网段）。
-3. 打开 App → 允许相机与通知权限 → 点「开始推流」。
+3. 打开 App → 允许相机与通知权限 → 按真机情况调三个参数 → 点「开始推流」：
+
+   | 参数 | 可选值 | 说明 |
+   |---|---|---|
+   | 摄像头 | 运行时枚举，按类型+等效焦距标注 | 如「后置·广角 26mm」「前置·广角 27mm·内含2镜」；等效焦距由传感器尺寸换算（35mm 全幅基准），按后置优先、焦距升序排 |
+   | 分辨率 | 640×480 / 960×540 / 1280×720 / 1920×1080 | CameraX 只保证"请求"，实际交付看机型；推流中会显示**实际**尺寸 |
+   | 帧率 | 10 / 15 / 20 / 25 / 30 fps | 上限，实测帧率受编码与 Wi-Fi 影响，推流中实时显示 |
+   | 画质 | 20 ~ 95（JPEG quality） | 越高越清晰，CPU 与带宽占用也越高 |
+   | 变焦 | 1.0x ~ 机型上限（对数映射） | **推流中可实时调**，多摄机型靠它切换超广角/长焦光学模组 |
+
+   设置会记住，下次打开保持上次的值；除变焦外，其余参数**只在停止状态下可改**，改完点「开始推流」生效。
+   推流中下方会实时显示「实际 WxH · 实测 fps · q · 当前变焦」。
+
+   > 关于摄像头枚举：CameraX 列出的是**逻辑摄像头**。部分机型会把超广角/长焦作为独立逻辑摄像头暴露
+   > （列表里就会多出不同焦距的条目）；另一些机型把它们收在同一颗逻辑摄像头内部（标签显示「内含N镜」），
+   > 这时要通过**变焦**切换——系统会按机型标定的切换点自动换用对应的物理镜头。
+
 4. 屏幕上会显示 `http://<手机IP>:8080/video`。
 5. 电脑端 Good-GYM → 菜单「工具 → 连接手机摄像头」：
    - 列表里会出现 `GoodGYM-<机型>`（mDNS 自动发现），点选 → 连接；
@@ -35,8 +51,9 @@ gradlew.bat :app:assembleDebug
 
 ## 端口与协议
 
-- `GET /video` → `multipart/x-mixed-replace; boundary=frame`，每帧 JPEG（640x480, q60, 20fps）
-- `GET /status` → `{"device","version","resolution","fps","port"}`
+- `GET /video` → `multipart/x-mixed-replace; boundary=frame`，每帧 JPEG（分辨率/帧率/画质见 App 内设置）
+- `GET /status` → 推流前为 `{"device","version","requested","fps","quality","port"}`；
+  出首帧后更新为 `{"device","version","actual":"WxH","fps","quality","port"}`（actual/ fps 是相机**实测**值）
 - 单客户端：新的连接会踢掉旧连接
 - 入站连接会校验是否与手机同一网段，不同网段直接断开
 

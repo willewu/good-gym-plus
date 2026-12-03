@@ -30,7 +30,11 @@ class MjpegServer(
     private val latest = AtomicReference<ByteArray?>(null)
     private val frameLock = Object()
     private var frameSeq = 0
+    /** 真正写给客户端的帧数：与"编码帧数"不同，能暴露带宽瓶颈 */
+    private val sentCount = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var client: Socket? = null
+
+    fun sentFrames(): Long = sentCount.get()
 
     @Volatile var clientCount = 0
         private set
@@ -136,6 +140,7 @@ class MjpegServer(
             out.write(jpeg)
             out.write("\r\n".toByteArray())
             out.flush()
+            sentCount.incrementAndGet()
         }
         client = null
         clientCount = 0
