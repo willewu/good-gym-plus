@@ -131,6 +131,7 @@ class ControlPanel(QWidget):
     exercise_changed = pyqtSignal(str)
     counter_reset = pyqtSignal()
     camera_changed = pyqtSignal(int)
+    cameras_enumerated = pyqtSignal(list)  # 后台枚举完成，回填下拉框
     rotation_toggled = pyqtSignal(bool)
     skeleton_toggled = pyqtSignal(bool)
     counter_increase = pyqtSignal(int)
@@ -358,8 +359,7 @@ class ControlPanel(QWidget):
         
         self.camera_combo = ClickOnlyComboBox()
         self.camera_combo.setFixedHeight(36)
-        self.camera_combo.addItems(["0", "1"])
-        self.camera_combo.currentIndexChanged.connect(self._on_camera_changed)
+        self._setup_camera_combo()
         self.camera_combo.setStyleSheet(AppStyles.get_camera_combo_style())
         
         camera_layout.addWidget(self.camera_label)
@@ -599,8 +599,7 @@ class ControlPanel(QWidget):
         dock_layout.addWidget(model_field, 1)
 
         self.camera_combo = ClickOnlyComboBox()
-        self.camera_combo.addItems(["0", "1"])
-        self.camera_combo.currentIndexChanged.connect(self._on_camera_changed)
+        self._setup_camera_combo()
         self.camera_combo.setStyleSheet(AppStyles.get_camera_combo_style())
         camera_field, self.camera_label = self._create_dock_field(T.get("camera"), self.camera_combo, 82, 112)
         dock_layout.addWidget(camera_field, 0)
@@ -769,8 +768,7 @@ class ControlPanel(QWidget):
         controls_layout.addLayout(row)
 
         self.camera_combo = ClickOnlyComboBox()
-        self.camera_combo.addItems(["0", "1"])
-        self.camera_combo.currentIndexChanged.connect(self._on_camera_changed)
+        self._setup_camera_combo()
         self.camera_combo.setStyleSheet(AppStyles.get_camera_combo_style())
         row, self.camera_label = self._create_form_row(T.get("camera"), self.camera_combo)
         controls_layout.addLayout(row)
@@ -877,9 +875,56 @@ class ControlPanel(QWidget):
         """Reset counter handler"""
         self.counter_reset.emit()
     
+    def _setup_camera_combo(self):
+        """占位显示 + 连信号；设备枚举放到后台线程，避免启动卡顿（ffmpeg 约 0.6s）"""
+        self._last_camera_index = 0
+        self.camera_combo.blockSignals(True)
+        self.camera_combo.clear()
+        self.camera_combo.addItem(T.get('camera_scanning'), -2)
+        self.camera_combo.blockSignals(False)
+        self.cameras_enumerated.connect(self._on_cameras_enumerated)
+        self.camera_combo.currentIndexChanged.connect(self._on_camera_changed)
+        self._start_camera_scan()
+
+    def _start_camera_scan(self):
+        import threading
+
+        def worker():
+            try:
+                from core.camera_devices import list_cameras
+                devices = list_cameras()
+            except Exception as error:  # noqa: BLE001
+                print(f'camera scan failed: {error}')
+                devices = []
+            self.cameras_enumerated.emit(devices)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_cameras_enumerated(self, devices):
+        """后台枚举结果回填：显示 "序号: 设备名"，最后一项是刷新入口"""
+        self.camera_combo.blockSignals(True)
+        self.camera_combo.clear()
+        if devices:
+            for index, name in devices:
+                self.camera_combo.addItem(f"{index}: {name}", index)
+        else:
+            for index in range(2):
+                self.camera_combo.addItem(f"{index}: {T.get('camera_generic')} {index}", index)
+        self.camera_combo.addItem(T.get('camera_refresh'), -1)
+        position = self.camera_combo.findData(self._last_camera_index)
+        self.camera_combo.setCurrentIndex(position if position >= 0 else 0)
+        self.camera_combo.blockSignals(False)
+
     def _on_camera_changed(self, index):
-        """Camera change handler"""
-        self.camera_changed.emit(index)
+        """选中"刷新"时重新枚举；否则按 itemData 里的真实索引发信号"""
+        data = self.camera_combo.itemData(index)
+        if data == -1:
+            self._start_camera_scan()
+            return
+        if data is None or data < 0:
+            return
+        self._last_camera_index = int(data)
+        self.camera_changed.emit(self._last_camera_index)
     
     def _on_rotation_toggled(self, checked):
         """Rotation mode toggle handler"""

@@ -311,7 +311,7 @@ class VideoProcessor:
                 # 每10次计数播放成功声音
                 if current_count % 10 == 0:
                     self.main_window.sound_manager.play_milestone_sound(current_count)
-                    self.main_window.statusBar.showMessage(f"Congratulations on completing {current_count} {self.main_window.control_panel.exercise_display_map[self.main_window.exercise_type]}!")
+                    self.main_window.statusBar.showMessage(f"恭喜完成 {current_count} 次{self.main_window.control_panel.exercise_display_map[self.main_window.exercise_type]}！")
                 
                 # 更新缓存的当前计数
                 self.main_window.current_count = current_count
@@ -327,7 +327,7 @@ class VideoProcessor:
         """切换摄像头"""
         self.main_window.suspend_video_processing = True
         self.reset_pose_cache()
-        self.main_window.statusBar.showMessage(f"Switching to camera {index}...")
+        self.main_window.statusBar.showMessage(f"正在切换到摄像头 {index}…")
         self.main_window.current_camera_id = index
         self.main_window.is_camera_source = True
         self.main_window.current_video_file = None
@@ -337,7 +337,7 @@ class VideoProcessor:
         if hasattr(self.main_window, "status_rail"):
             self.main_window.status_rail.update_camera(index)
         QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
-        self.main_window.statusBar.showMessage(f"Switched to camera {index}")
+        self.main_window.statusBar.showMessage(f"已切换到摄像头 {index}")
 
     def switch_to_stream_mode(self, url):
         """把视频源切换到手机 MJPEG 网络流（与 change_camera 同套路）"""
@@ -372,11 +372,11 @@ class VideoProcessor:
         self.main_window.video_display.set_orientation(portrait_mode=rotate)
         
         if rotate:
-            self.main_window.toggle_rotation_action.setText("Turn off rotation mode")
-            self.main_window.statusBar.showMessage("Switched to portrait mode (full camera frame)")
+            self.main_window.toggle_rotation_action.setText("关闭竖屏模式")
+            self.main_window.statusBar.showMessage("已切换到竖屏模式（完整画面）")
         else:
-            self.main_window.toggle_rotation_action.setText("Turn on rotation mode")
-            self.main_window.statusBar.showMessage("Switched to landscape mode (full camera frame)")
+            self.main_window.toggle_rotation_action.setText("开启竖屏模式")
+            self.main_window.statusBar.showMessage("已切换到横屏模式（完整画面）")
     
     def toggle_skeleton(self, show):
         """切换骨架显示"""
@@ -384,9 +384,9 @@ class VideoProcessor:
         if hasattr(self.main_window, 'toggle_skeleton_action'):
             self.main_window.toggle_skeleton_action.setChecked(show)
         if show:
-            self.main_window.statusBar.showMessage("Show skeleton lines")
+            self.main_window.statusBar.showMessage("显示骨架")
         else:
-            self.main_window.statusBar.showMessage("Hide skeleton lines")
+            self.main_window.statusBar.showMessage("隐藏骨架")
     
     def toggle_mirror(self, mirror):
         """切换镜像模式"""
@@ -395,7 +395,7 @@ class VideoProcessor:
         # 同步更新 video_thread 的镜像设置
         if hasattr(self.main_window, 'video_thread'):
             self.main_window.video_thread.set_mirror(mirror)
-        self.main_window.statusBar.showMessage(f"Mirror mode: {'ON' if mirror else 'OFF'}")
+        self.main_window.statusBar.showMessage(f"镜像模式：{'开' if mirror else '关'}")
         
         # 更新菜单动作状态
         if hasattr(self.main_window, 'toggle_mirror_action'):
@@ -425,7 +425,7 @@ class VideoProcessor:
                 
                 # 设置状态栏信息
                 video_name = os.path.basename(file_name)
-                self.main_window.statusBar.showMessage(f"Current video: {video_name}")
+                self.main_window.statusBar.showMessage(f"当前视频：{video_name}")
                 self.main_window.is_camera_source = False
                 self.main_window.current_video_file = file_name
                 
@@ -433,7 +433,7 @@ class VideoProcessor:
                 self.main_window.video_thread.set_video_file(file_name, loop=False)
             except Exception as e:
                 print(f"Error opening video file: {e}")
-                self.main_window.statusBar.showMessage(f"Failed to open video file: {str(e)}")
+                self.main_window.statusBar.showMessage(f"打开视频文件失败：{str(e)}")
     
     def switch_to_camera_mode(self):
         """切换回摄像头模式"""
@@ -448,7 +448,7 @@ class VideoProcessor:
                 
             # 设置状态栏信息
             self.reset_pose_cache()
-            self.main_window.statusBar.showMessage("Current mode: Camera")
+            self.main_window.statusBar.showMessage("当前模式：摄像头")
             
             # 返回摄像头模式
             camera_id = getattr(self.main_window, "current_camera_id", 0)
@@ -457,7 +457,7 @@ class VideoProcessor:
             self.main_window.video_thread.set_camera(camera_id)
         except Exception as e:
             print(f"Error switching to camera mode: {e}")
-            self.main_window.statusBar.showMessage(f"Failed to switch to camera mode: {str(e)}")
+            self.main_window.statusBar.showMessage(f"切换到摄像头失败：{str(e)}")
     
     def change_device(self, device):
         """切换推理设备 (cpu/cuda)"""
@@ -470,7 +470,7 @@ class VideoProcessor:
             self.reset_pose_cache()
             self.main_window.video_thread.stop()
 
-            self.main_window.statusBar.showMessage(f"Switching device to: {device}...")
+            self.main_window.statusBar.showMessage(f"正在切换推理设备：{device}…")
 
             old_device = self.main_window.device
             self.main_window.device = device
@@ -487,12 +487,12 @@ class VideoProcessor:
             QTimer.singleShot(500, self.main_window.start_video)
 
             self.main_window.statusBar.showMessage(
-                f"RTMPose ({self.main_window.model_mode}) on {device}")
+                f"RTMPose（{self.main_window.model_mode}）· {device}")
             self.main_window.update_runtime_badge()
             QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
 
         except Exception as e:
-            error_msg = f"Device switching failed: {str(e)}"
+            error_msg = f"切换设备失败：{str(e)}"
             self.main_window.statusBar.showMessage(error_msg)
             print(error_msg)
 
@@ -502,11 +502,11 @@ class VideoProcessor:
                 self.main_window.exercise_counter.reset_pose_reference()
                 self.main_window.setup_video_thread()
                 QTimer.singleShot(500, self.main_window.start_video)
-                self.main_window.statusBar.showMessage(f"Rolled back to {old_device}")
+                self.main_window.statusBar.showMessage(f"已回滚到 {old_device}")
                 self.main_window.update_runtime_badge()
                 QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
             except:
-                self.main_window.statusBar.showMessage("Critical error in device switching")
+                self.main_window.statusBar.showMessage("切换设备时发生严重错误")
 
     def change_model(self, model_mode):
         """切换RTMPose模型模式"""
@@ -521,7 +521,7 @@ class VideoProcessor:
             self.main_window.video_thread.stop()
 
             # 显示状态信息
-            self.main_window.statusBar.showMessage(f"Switching RTMPose mode to: {model_mode}...")
+            self.main_window.statusBar.showMessage(f"正在切换模型档位：{model_mode}…")
 
             # 更新模型模式
             old_model_mode = self.main_window.model_mode
@@ -541,13 +541,13 @@ class VideoProcessor:
             QTimer.singleShot(500, self.main_window.start_video)  # 延迟500ms后开始视频
 
             # 更新状态栏
-            self.main_window.statusBar.showMessage(f"Switched to RTMPose {model_mode} mode")
+            self.main_window.statusBar.showMessage(f"已切换模型档位：{model_mode}")
             self.main_window.update_runtime_badge()
             QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
 
         except Exception as e:
             # 如果切换失败，显示错误消息
-            error_msg = f"RTMPose mode switching failed: {str(e)}"
+            error_msg = f"切换模型档位失败：{str(e)}"
             self.main_window.statusBar.showMessage(error_msg)
             print(error_msg)
 
@@ -558,10 +558,10 @@ class VideoProcessor:
                 self.main_window.exercise_counter.reset_pose_reference()
                 self.main_window.setup_video_thread()
                 QTimer.singleShot(500, self.main_window.start_video)
-                self.main_window.statusBar.showMessage(f"Rolled back to RTMPose {old_model_mode} mode")
+                self.main_window.statusBar.showMessage(f"已回滚模型档位：{old_model_mode}")
                 self.main_window.update_runtime_badge()
                 QTimer.singleShot(250, lambda: setattr(self.main_window, "suspend_video_processing", False))
 
             except:
                 # 如果回滚也失败，显示严重错误
-                self.main_window.statusBar.showMessage("Critical error in RTMPose mode switching") 
+                self.main_window.statusBar.showMessage("切换模型档位时发生严重错误") 

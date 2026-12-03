@@ -75,22 +75,6 @@ class MenuManager:
         stats_mode_action.triggered.connect(self.main_window.switch_to_stats_mode)
         mode_menu.addAction(stats_mode_action)
         
-        
-        # 语言菜单
-        language_menu = menubar.addMenu(T.get("language_menu"))
-        
-        # 中文选项
-        self.main_window.chinese_action = QAction(T.get("chinese"), self.main_window, checkable=True)
-        self.main_window.chinese_action.setChecked(T.current_language == "zh")
-        self.main_window.chinese_action.triggered.connect(lambda: self.main_window.change_language("zh"))
-        language_menu.addAction(self.main_window.chinese_action)
-        
-        # 英文选项
-        self.main_window.english_action = QAction(T.get("english"), self.main_window, checkable=True)
-        self.main_window.english_action.setChecked(T.current_language == "en")
-        self.main_window.english_action.triggered.connect(lambda: self.main_window.change_language("en"))
-        language_menu.addAction(self.main_window.english_action)
-        
         # 帮助菜单
         help_menu = menubar.addMenu(T.get("help_menu"))
         
@@ -116,34 +100,3 @@ class MenuManager:
         layout.addWidget(buttons)
         dialog.exec_()
     
-    def change_language(self, language):
-        """更改界面语言"""
-        if T.set_language(language):
-            self.main_window.current_language = language
-            
-            # 更新菜单项选择状态
-            self.main_window.chinese_action.setChecked(language == "zh")
-            self.main_window.english_action.setChecked(language == "en")
-            
-            # 更新窗口标题
-            self.main_window.setWindowTitle(T.get("app_title"))
-            
-            # 更新菜单文本
-            self.main_window.menuBar().clear()
-            self.setup_menu_bar()
-            if hasattr(self.main_window, 'update_language'):
-                self.main_window.update_language()
-            
-            # 更新控制面板文本
-            if hasattr(self.main_window, 'control_panel'):
-                self.main_window.control_panel.update_language()
-            if hasattr(self.main_window, 'status_rail'):
-                self.main_window.status_rail.update_language()
-            
-            # 更新统计面板文本
-            if hasattr(self.main_window, 'stats_panel'):
-                self.main_window.stats_panel.update_language()
-            
-            
-            # 更新状态栏信息
-            self.main_window.statusBar.showMessage(T.get("language_changed")) 

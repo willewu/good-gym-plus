@@ -15,7 +15,7 @@ class CounterManager:
         self.main_window.exercise_type = exercise_type
         self.main_window.exercise_counter.reset_counter()
         self.main_window.current_count = 0
-        self.main_window.statusBar.showMessage(f"Switched to {self.main_window.control_panel.exercise_display_map[exercise_type]} exercise")
+        self.main_window.statusBar.showMessage(f"已切换到 {self.main_window.control_panel.exercise_display_map[exercise_type]}")
     
     def reset_counter(self):
         """重置计数器"""
@@ -34,7 +34,7 @@ class CounterManager:
         # 重置完成后恢复标志
         self.main_window.is_resetting = False
         
-        self.main_window.statusBar.showMessage("Counter has been reset")
+        self.main_window.statusBar.showMessage("计数已归零")
     
     def reset_exercise_state(self):
         """重置运动状态，包括计数器和相关变量"""
@@ -51,7 +51,7 @@ class CounterManager:
         if hasattr(self.main_window, "status_rail"):
             self.main_window.status_rail.update_counter(new_count)
         self.main_window.control_panel.update_counter(new_count)
-        self.main_window.statusBar.showMessage(f"Count increased to {new_count}")
+        self.main_window.statusBar.showMessage(f"计数增加到 {new_count}")
     
     def decrease_counter(self, new_count):
         """手动减少计数器值"""
@@ -64,7 +64,7 @@ class CounterManager:
         if hasattr(self.main_window, "status_rail"):
             self.main_window.status_rail.update_counter(new_count)
         self.main_window.control_panel.update_counter(new_count)
-        self.main_window.statusBar.showMessage(f"Count decreased to {new_count}")
+        self.main_window.statusBar.showMessage(f"计数减少到 {new_count}")
     
     def confirm_record(self, exercise_type):
         """确认记录当前计数结果到历史记录"""
@@ -87,10 +87,10 @@ class CounterManager:
                 exercise_name = self.main_window.control_panel.exercise_display_map[exercise_type]
             
             # 显示成功消息
-            self.main_window.statusBar.showMessage(f"Recorded {count} {exercise_name}, {completion_percentage}% of goal completed")
+            self.main_window.statusBar.showMessage(f"已记录 {count} 次{exercise_name}，完成今日目标 {completion_percentage}%")
             
             # 重置计数器（也会重置manual_count）
             self.reset_counter()
         else:
             # 如果没有手动增加的计数，显示提示
-            self.main_window.statusBar.showMessage("No manually increased count to record") 
+            self.main_window.statusBar.showMessage("当前计数为 0，没有可记录的内容") 

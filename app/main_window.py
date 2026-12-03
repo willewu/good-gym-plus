@@ -62,7 +62,7 @@ class WorkoutTrackerApp(QMainWindow):
         self._init_state_variables()
         
         # 显示欢迎消息
-        self.statusBar.showMessage(f"{T.get('welcome')} - RTMPose ({self.model_mode}) on {self.device}")
+        self.statusBar.showMessage(f"{T.get('welcome')} - RTMPose（{self.model_mode}）· {self.device}")
     
     @staticmethod
     def _register_nvidia_dll_dirs():
@@ -549,9 +549,6 @@ class WorkoutTrackerApp(QMainWindow):
         """显示关于对话框"""
         self.menu_manager.show_about()
     
-    def change_language(self, language):
-        """更改界面语言"""
-        self.menu_manager.change_language(language)
     
     def update_today_stats(self):
         """更新今日运动统计"""

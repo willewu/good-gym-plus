@@ -2,7 +2,7 @@ class Translations:
     """Translation module, provides Chinese-English text support"""
     
     # Current language (default Chinese)
-    current_language = "en"
+    current_language = "zh"
     
     # Chinese-English translation dictionary
     translations = {
@@ -22,6 +22,18 @@ class Translations:
         "camera_feed": {
             "zh": "摄像头画面",
             "en": "Camera feed",
+        },
+        "camera_scanning": {
+            "zh": "扫描摄像头…",
+            "en": "Scanning cameras...",
+        },
+        "camera_generic": {
+            "zh": "摄像头",
+            "en": "Camera",
+        },
+        "camera_refresh": {
+            "zh": "↻ 刷新设备列表",
+            "en": "↻ Refresh device list",
         },
         "tracking_status": {
             "zh": "RTMPose 跟踪中",
