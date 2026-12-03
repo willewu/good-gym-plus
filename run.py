@@ -16,9 +16,25 @@ except Exception as _ort_error:  # 缺依赖时交给后面的 ImportError 分�
 def _apply_frame_log_arg(argv):
     """Accept `--frame-log PATH` as a friendlier alias for GOOD_GYM_FRAME_LOG."""
     if any(arg in ("-h", "--help") for arg in argv[1:]):
-        print("用法: python run.py [--frame-log <判定日志.csv>]")
-        print("      或设置环境变量 GOOD_GYM_FRAME_LOG=<路径> 后直接运行")
+        print("用法: python run.py [--frame-log <判定日志.csv>] [--conf-threshold 0.3]")
+        print("      或设置环境变量 GOOD_GYM_FRAME_LOG / GOOD_GYM_CONF_THRESHOLD 后直接运行")
         raise SystemExit(0)
+
+    for flag in ("--conf-threshold", "--conf_threshold"):
+        if flag in argv:
+            index = argv.index(flag)
+            if index + 1 >= len(argv) or argv[index + 1].startswith("-"):
+                print(f"{flag} 后面需要一个数值（默认 0.5，越小越宽松）")
+                raise SystemExit(2)
+            try:
+                value = float(argv[index + 1])
+            except ValueError:
+                print(f"{flag} 需要一个数字，收到 {argv[index + 1]}")
+                raise SystemExit(2)
+            del argv[index:index + 2]
+            os.environ["GOOD_GYM_CONF_THRESHOLD"] = str(value)
+            print(f"关键点置信度门: {value}")
+            break
 
     for flag in ("--frame-log", "--frame_log"):
         if flag in argv:

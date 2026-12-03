@@ -28,6 +28,10 @@ COLUMNS = [
     "angle_right",
     "angle_avg",
     "angle_smooth",
+    "rotate",             # 送推理前是否做了 90° 旋转（1/0，未知为空）
+    "frame_w",            # 进入处理器的原始帧宽（未缩放）
+    "frame_h",            # 进入处理器的原始帧高
+    "valid_points",       # 置信度过滤后仍然有效的关键点个数（0~17）
     "rise",               # (hip.y - shoulder.y) / 躯干长，尺度无关的抬升量
     "torso_px",           # 肩中点到髋中点距离（像素）
     "thigh_px",           # 髋到膝距离（像素）
@@ -40,6 +44,8 @@ COLUMNS = [
     "counter",            # 当前累计次数
     "reject",             # 丢帧原因：ratio / rise_na / invalid_points / ""
 ]
+
+HEADER_LINE = ",".join(COLUMNS)
 
 
 class FrameLogger:
@@ -67,12 +73,27 @@ class FrameLogger:
             return
         directory = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(directory, exist_ok=True)
+        need_header = True
+        # 列结构变了（例如新增 rotate/frame_w 等）时，旧文件改名保留，
+        # 另起新文件，避免新旧 schema 混在同一个 CSV 里错列
+        if os.path.exists(self.path) and os.path.getsize(self.path) > 0:
+            try:
+                with open(self.path, "r", encoding="utf-8", newline="") as probe:
+                    first_line = probe.readline().rstrip("\r\n")
+            except OSError:
+                first_line = ""
+            if first_line == HEADER_LINE:
+                need_header = False
+            else:
+                backup = f"{self.path}.{time.strftime('%Y%m%d-%H%M%S')}.bak"
+                os.replace(self.path, backup)
+                print(f"Frame log schema changed, previous file kept as {backup}")
         # 追加模式：多次训练录进同一个文件，用 run_id 区分
         self._handle = open(self.path, "a", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(
             self._handle, fieldnames=COLUMNS, extrasaction="ignore"
         )
-        if self._handle.tell() == 0:
+        if need_header:
             self._writer.writeheader()
             self._handle.flush()
 

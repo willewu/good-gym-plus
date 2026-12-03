@@ -77,6 +77,11 @@ class VideoProcessor:
             if inference_frame is None:
                 inference_frame = frame
             
+            # 把当前的旋转状态带给处理器，写进逐帧日志（用于区分朝向问题）
+            if hasattr(self.main_window, 'pose_processor'):
+                self.main_window.pose_processor.source_meta['rotate'] = int(
+                    bool(getattr(self.main_window, 'rotation_mode', False)))
+
             # 姿态处理器处理推理帧，获取关键点信息和角度点
             pose_result, pose_updated = self._get_pose_result(inference_frame)
             current_angle = pose_result["current_angle"]

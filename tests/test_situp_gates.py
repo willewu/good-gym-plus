@@ -334,6 +334,40 @@ def test_config_only_exercise_is_dispatched():
     assert counter.counter == before, "未配置的动作不该计数"
 
 
+def test_frame_meta_columns_and_schema_migration():
+    """新增的 rotate/frame_w/frame_h/valid_points 要落进 CSV；旧表头文件要自动改名"""
+    import core.frame_logger as frame_logger_module
+    path = os.path.join(tempfile.gettempdir(), f"goodgym_schema_{os.getpid()}.csv")
+    if os.path.exists(path):
+        os.remove(path)
+    # 造一个旧 schema 文件（缺少新列）
+    with open(path, 'w', encoding='utf-8', newline='') as handle:
+        handle.write('run_id,frame,ts,clock,exercise\nrun-old,1,0,0,situp\n')
+
+    counter = ExerciseCounter()
+    counter.frame_logger = frame_logger_module.FrameLogger(path)
+    counter.set_frame_meta({'rotate': 1, 'frame_w': 1280, 'frame_h': 960, 'valid_points': 3})
+    counter.count_exercise(situp_keypoints(0), 'situp')
+    counter.frame_logger.close()
+
+    folder = os.path.dirname(path)
+    base = os.path.basename(path)
+    backups = [n for n in os.listdir(folder) if n.startswith(base + '.') and n.endswith('.bak')]
+    assert backups, "旧 schema 文件没有被备份，可能被覆盖了"
+
+    with open(path, encoding='utf-8', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    assert list(rows[0].keys()) == COLUMNS, "新文件表头应包含新增列"
+    assert rows[0]['rotate'] == '1', f"rotate 未写入: {rows[0]['rotate']}"
+    assert rows[0]['frame_w'] == '1280', f"frame_w 未写入: {rows[0]['frame_w']}"
+    assert rows[0]['frame_h'] == '960', f"frame_h 未写入: {rows[0]['frame_h']}"
+    assert rows[0]['valid_points'] == '3', f"valid_points 未写入: {rows[0]['valid_points']}"
+
+    os.remove(path)
+    for name in backups:
+        os.remove(os.path.join(folder, name))
+
+
 TESTS = [
     ("正常 3 次仰卧起坐计满 3 次", test_counts_three_reps),
     ("远/近两种尺度计数一致", test_scale_invariance),
@@ -345,6 +379,7 @@ TESTS = [
     ("换模型档后重估比值参考", test_model_switch_re_establishes_ratio_reference),
     ("其他动作默认行为不变", test_other_exercises_unchanged),
     ("配置驱动的新动作能被分发计数", test_config_only_exercise_is_dispatched),
+    ("新增诊断列与旧表头自动迁移", test_frame_meta_columns_and_schema_migration),
 ]
 
 

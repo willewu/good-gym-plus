@@ -37,7 +37,13 @@ class ExerciseCounter:
         self.engaged_since = None
         self.segment_ratio_history = deque(maxlen=60)
         self.last_diagnostics = {}
+        self.frame_meta = {}
         self.frame_logger = self._create_frame_logger()
+
+    def set_frame_meta(self, meta):
+        """姿态处理器每帧写入：是否旋转、输入帧尺寸、有效关键点数"""
+        if meta:
+            self.frame_meta = dict(meta)
 
     def _create_frame_logger(self):
         """Create the per-frame CSV logger when enabled; never break counting."""
@@ -316,6 +322,10 @@ class ExerciseCounter:
             'angle_right': row.get('angle_right'),
             'angle_avg': row.get('angle_avg'),
             'angle_smooth': row.get('angle_smooth'),
+            'rotate': self.frame_meta.get('rotate'),
+            'frame_w': self.frame_meta.get('frame_w'),
+            'frame_h': self.frame_meta.get('frame_h'),
+            'valid_points': self.frame_meta.get('valid_points'),
             'rise': geometry.get('rise'),
             'torso_px': geometry.get('torso_px'),
             'thigh_px': geometry.get('thigh_px'),

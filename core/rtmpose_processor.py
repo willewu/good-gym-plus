@@ -11,7 +11,17 @@ class RTMPoseProcessor:
     def __init__(self, exercise_counter, mode='balanced', backend='onnxruntime', device='cpu'):
         self.exercise_counter = exercise_counter
         self.show_skeleton = True
+        # 置信度门可调：默认 0.5；远处/小目标可降到 0.3 显著提高有效帧率
         self.conf_threshold = 0.5
+        env_threshold = os.environ.get('GOOD_GYM_CONF_THRESHOLD')
+        if env_threshold:
+            try:
+                self.conf_threshold = float(env_threshold)
+                print(f"conf_threshold = {self.conf_threshold} (from env)")
+            except ValueError:
+                print(f"Ignoring invalid GOOD_GYM_CONF_THRESHOLD: {env_threshold}")
+        # 由上层（VideoProcessor）写入：是否旋转等来源信息，随帧进 CSV
+        self.source_meta = {}
         self.device = device
         self.backend = backend
         self.wholebody = None
@@ -178,7 +188,8 @@ class RTMPoseProcessor:
         try:
             # Use RTMPose for pose detection
             detected_keypoints, scores = self.wholebody(frame)
-            
+
+            valid_points = 0
             # Process results
             if detected_keypoints is not None and len(detected_keypoints) > 0:
                 # Get first person's keypoints (highest confidence)
@@ -193,7 +204,19 @@ class RTMPoseProcessor:
                 # If need to scale back to original size
                 if scale_factor != 1.0:
                     keypoints = keypoints / scale_factor
-                
+
+                # 过滤后仍有效的点数：CSV 用它区分"没检测到人"与"有检测但点不够"
+                valid_points = int(np.count_nonzero(np.any(keypoints != 0, axis=1)))
+
+            # 每帧都把来源信息推给计数器（没检测到人的帧也会推，valid_points=0）
+            meta = dict(self.source_meta)
+            meta['frame_w'] = int(original_size[0])
+            meta['frame_h'] = int(original_size[1])
+            meta['valid_points'] = valid_points
+            if hasattr(self.exercise_counter, 'set_frame_meta'):
+                self.exercise_counter.set_frame_meta(meta)
+
+            if keypoints is not None:
                 # Get corresponding angle and joint points based on exercise type
                 current_angle, angle_point = self.get_exercise_angle(keypoints, exercise_type)
             

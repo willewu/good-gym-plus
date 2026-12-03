@@ -66,6 +66,8 @@ def main():
     parser.add_argument('--end', type=float, default=0.0, help='结束秒（0=到结尾）')
     parser.add_argument('--probe', action='store_true', help='每秒只取1帧做可用性评估，不写CSV')
     parser.add_argument('--judge-fps', type=float, default=20.0, help='判定频率，默认20Hz与GUI一致')
+    parser.add_argument('--conf-threshold', type=float, default=None,
+                        help='关键点置信度门，默认 0.5；远处/小目标可降到 0.3')
     parser.add_argument('--out', default='')
     parser.add_argument('--override', action='append', default=[],
                         metavar='KEY=VALUE',
@@ -114,6 +116,9 @@ def main():
                     if isinstance(cfg[key], bool) else float(raw))
         print(f'  覆盖 {key} = {cfg[key]}')
     processor = RTMPoseProcessor(exercise_counter=counter, mode=args.mode)
+    if args.conf_threshold is not None:
+        processor.conf_threshold = args.conf_threshold
+    processor.source_meta['rotate'] = 0  # 离线跑批不做旋转
 
     out_path = args.out or os.path.join(
         'logs', f"{os.path.splitext(os.path.basename(args.video))[0]}_{args.exercise}.csv")
