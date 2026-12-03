@@ -1,5 +1,10 @@
 # Good-GYM: AI Fitness Assistant 💪
 
+> **This repository is derived from [yo-WASSUP/Good-GYM](https://github.com/yo-WASSUP/Good-GYM)**
+> (MIT License, Copyright (c) 2024 yo-WASSUP). Added on top of the original: stability gates and
+> per-frame diagnostics for sit-ups, phone-as-camera streaming (with a companion Android app) and
+> same-subnet enforcement, camera enumeration by device name, and a Chinese-only UI. See the commit history.
+
 <div align="center">
 
 <img src="assets/Logo.png" width="200px" alt="Good-GYM Logo">

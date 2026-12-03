@@ -1,5 +1,9 @@
 # Good-GYM: AI健身助手 💪
 
+> **本仓库派生自 [yo-WASSUP/Good-GYM](https://github.com/yo-WASSUP/Good-GYM)**（MIT License，Copyright (c) 2024 yo-WASSUP）。
+> 在原作者基础上增加了：仰卧起坐的稳定性判定与逐帧诊断日志、手机摄像头推流（配套 Android App）与同网段校验、
+> 桌面端按设备名枚举摄像头、纯中文界面等，详见提交历史。
+
 <div align="center">
 
 <img src="assets/Logo.png" width="200px" alt="Good-GYM 标志">
