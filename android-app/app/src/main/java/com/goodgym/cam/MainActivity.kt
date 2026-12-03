@@ -2,6 +2,8 @@ package com.goodgym.cam
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.ProgressDialog
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
@@ -42,6 +44,10 @@ class MainActivity : Activity(), LifecycleOwner {
         private const val PORT = 8080
         private const val PREFS = "goodgym"
 
+        /** 更新清单（GitHub Contents API；raw 域名在国内常被干扰） */
+        private const val MANIFEST_URL =
+            "https://api.github.com/repos/willewu/goodgym-cam-releases/contents/update_manifest.json"
+
         @Volatile
         var stopHook: (() -> Unit)? = null
     }
@@ -68,6 +74,8 @@ class MainActivity : Activity(), LifecycleOwner {
     private lateinit var cameraSpinner: Spinner
     private lateinit var zoomBar: SeekBar
     private lateinit var zoomLabel: TextView
+    private lateinit var updateButton: Button
+    private lateinit var versionView: TextView
     private var cameraIds: List<String> = emptyList()
     private var cameraSelectors: List<CameraSelector> = emptyList()
 
@@ -104,6 +112,9 @@ class MainActivity : Activity(), LifecycleOwner {
             android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (debuggable && intent?.getBooleanExtra("autostart", false) == true) {
             toggleButton.post { if (!streaming) startStreaming() }
+        }
+        if (debuggable && intent?.getBooleanExtra("check_update", false) == true) {
+            updateButton.post { checkUpdates() }
         }
     }
 
@@ -283,6 +294,23 @@ class MainActivity : Activity(), LifecycleOwner {
             setOnClickListener { if (streaming) stopStreaming() else startStreaming() }
         }
         layout.addView(toggleButton)
+
+        // 应用内更新（照看房记录/拾光日记的清单约定）
+        val updateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+        }
+        versionView = TextView(this).apply {
+            text = "v${versionName()}（${versionCode()}）"
+            textSize = 13f
+        }
+        updateButton = Button(this).apply {
+            text = "检查更新"
+            setOnClickListener { checkUpdates() }
+        }
+        updateRow.addView(versionView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        updateRow.addView(updateButton)
+        layout.addView(updateRow)
 
         setContentView(layout)
     }
@@ -519,6 +547,104 @@ class MainActivity : Activity(), LifecycleOwner {
                 size.width, size.height, camera.measuredFps, camera.jpegQuality, PORT
             )
         }
+    }
+
+    // ---- 应用内更新 ----
+
+    private fun versionCode(): Int = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode.toInt()
+        } else {
+            @Suppress("DEPRECATION") info.versionCode
+        }
+    } catch (error: Exception) {
+        0
+    }
+
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (error: Exception) {
+        "?"
+    }
+
+    private fun checkUpdates() {
+        updateButton.isEnabled = false
+        updateButton.text = "检查中…"
+        UpdateManager.check(MANIFEST_URL, versionCode()) { result ->
+            updateButton.isEnabled = true
+            updateButton.text = "检查更新"
+            android.util.Log.i("UpdateCheck", when (result) {
+                is UpdateManager.CheckResult.Available ->
+                    "available code=${result.manifest.versionCode} name=${result.manifest.versionName}"
+                UpdateManager.CheckResult.UpToDate -> "up-to-date current=${versionCode()}"
+                is UpdateManager.CheckResult.Error -> "error ${result.message}"
+            })
+            when (result) {
+                is UpdateManager.CheckResult.Available -> showUpdateDialog(result.manifest)
+                UpdateManager.CheckResult.UpToDate -> AlertDialog.Builder(this)
+                    .setTitle("检查更新")
+                    .setMessage("当前已是最新版本 v${versionName()}（${versionCode()}）")
+                    .setPositiveButton("好", null)
+                    .show()
+                is UpdateManager.CheckResult.Error -> AlertDialog.Builder(this)
+                    .setTitle("检查更新")
+                    .setMessage(result.message)
+                    .setPositiveButton("好", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showUpdateDialog(manifest: UpdateManager.Manifest) {
+        val suffix = if (streaming) "\n\n（更新会中断当前推流）" else ""
+        AlertDialog.Builder(this)
+            .setTitle("发现新版本 v${manifest.versionName}（${manifest.versionCode}）")
+            .setMessage(manifest.changelog.ifBlank { "建议更新到最新版本。" } + suffix)
+            .setPositiveButton("下载并安装") { _, _ -> downloadUpdate(manifest) }
+            .setNegativeButton("稍后", null)
+            .show()
+    }
+
+    private fun downloadUpdate(manifest: UpdateManager.Manifest) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("正在下载更新")
+            setMessage("准备中…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            setMax(100)
+            setCancelable(false)
+            show()
+        }
+        val urls = listOf(manifest.apkUrl) + manifest.mirrors
+        UpdateManager.download(
+            context = this,
+            urls = urls,
+            expectedSha256 = manifest.sha256,
+            onProgress = { percent, speedBps ->
+                if (percent >= 0) progress.progress = percent
+                val speed = speedBps / 1024.0 / 1024.0
+                progress.setMessage(
+                    String.format(Locale.US, "%.1f MB/s", speed) +
+                        if (percent >= 0) " · $percent%" else ""
+                )
+            },
+            onDone = { file, error ->
+                progress.dismiss()
+                if (file == null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("下载失败")
+                        .setMessage(error ?: "请稍后重试")
+                        .setPositiveButton("好", null)
+                        .show()
+                } else if (!UpdateManager.install(this, file)) {
+                    AlertDialog.Builder(this)
+                        .setTitle("需要授权")
+                        .setMessage("请在系统设置里允许 GoodGYM Cam「安装未知应用」，返回后再点一次「检查更新」即可安装。")
+                        .setPositiveButton("好", null)
+                        .show()
+                }
+            }
+        )
     }
 
     private fun stopStreaming() {
