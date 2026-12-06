@@ -112,6 +112,12 @@ gpu_env/
 /test_outputs/
 scripts/
 
+# Personal training records: local only, never commit
+data/workout_history.json
+
+# ONNX models are fetched via tools/fetch_models.sh (SHA-verified), not tracked
+models/
+
 # Ignore PyCharm
 .idea/
 videos/

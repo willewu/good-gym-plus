@@ -106,8 +106,8 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
 1. **Clone and install**
    ```bash
-   git clone https://github.com/yo-WASSUP/Good-GYM.git
-   cd Good-GYM
+   git clone https://github.com/willewu/good-gym-plus.git
+   cd good-gym-plus
 
    # Create a virtual environment
    python -m venv venv
@@ -118,6 +118,9 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
    # Install dependencies
    pip install -r requirements.txt
+
+   # Fetch ONNX models (not bundled; ~89MB, SHA-verified)
+   bash tools/fetch_models.sh
    ```
 
 2. **Run the application**

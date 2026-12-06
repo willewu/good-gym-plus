@@ -102,8 +102,8 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
 1. **克隆并安装**
    ```bash
-   git clone https://github.com/yo-WASSUP/Good-GYM.git
-   cd Good-GYM
+   git clone https://github.com/willewu/good-gym-plus.git
+   cd good-gym-plus
 
    # 创建虚拟环境
    python -m venv venv
@@ -114,6 +114,9 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
    # 安装依赖
    pip install -r requirements.txt
+
+   # 拉取 ONNX 模型（仓库不再内置，约 89MB，脚本带 SHA 校验）
+   bash tools/fetch_models.sh
    ```
 
 2. **运行应用**
