@@ -16,6 +16,7 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 
@@ -103,12 +104,30 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     source = None
     server_stop = None
+    token = None
 
     def log_message(self, *args):
         pass
 
+    def _authorized(self, path, query):
+        if not Handler.token:
+            return True
+        if not (path.startswith('/video') or path.startswith('/status')):
+            return True
+        supplied = parse_qs(query).get('token', [''])[0]
+        return supplied == Handler.token
+
     def do_GET(self):
-        if self.path.startswith('/status'):
+        parts = urlsplit(self.path)
+        path = parts.path
+        if not self._authorized(path, parts.query):
+            self.send_response(401)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+
+        if path.startswith('/status'):
             payload = json.dumps({
                 'device': 'fake-phone',
                 'version': 1,
@@ -123,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
-        if not self.path.startswith('/video'):
+        if not path.startswith('/video'):
             self.send_error(404)
             return
 
@@ -162,6 +181,7 @@ def main():
     parser.add_argument('--max-width', type=int, default=640)
     parser.add_argument('--quality', type=int, default=70)
     parser.add_argument('--no-loop', action='store_true')
+    parser.add_argument('--token', help='若设置，/video 与 /status 必须带 ?token=...')
     args = parser.parse_args()
 
     source = FrameSource(path=args.video, camera=args.camera, fps=args.fps,
@@ -171,9 +191,11 @@ def main():
 
     Handler.source = source
     Handler.server_stop = threading.Event()
+    Handler.token = args.token
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
-    print(f'假手机已启动: http://{args.host}:{args.port}/video   （Ctrl+C 停止）')
+    suffix = f'?token={args.token}' if args.token else ''
+    print(f'假手机已启动: http://{args.host}:{args.port}/video{suffix}   （Ctrl+C 停止）')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

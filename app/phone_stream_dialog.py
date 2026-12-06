@@ -7,6 +7,7 @@ S3：预留发现列表接口 set_devices()，由 core/phone_discovery.py 填充
 """
 
 import os
+from urllib.parse import quote
 
 from PyQt5.QtCore import QThread, QTimer, pyqtSignal
 from PyQt5.QtWidgets import (
@@ -85,6 +86,14 @@ class PhoneStreamDialog(QDialog):
         manual_row.addWidget(self.port_edit)
         layout.addLayout(manual_row)
 
+        code_row = QHBoxLayout()
+        code_row.addWidget(QLabel(T.get('access_code')))
+        self.token_edit = QLineEdit(self)
+        self.token_edit.setPlaceholderText(T.get('access_code_placeholder'))
+        self.token_edit.setMaxLength(16)
+        code_row.addWidget(self.token_edit, 1)
+        layout.addLayout(code_row)
+
         self.status_label = QLabel('')
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
@@ -123,7 +132,7 @@ class PhoneStreamDialog(QDialog):
         devices = self._discovery.snapshot()
         current = [self.device_list.item(i).data(1000) for i in range(self.device_list.count())]
         def key(device):
-            return (device.get('ip'), device.get('port')) if device else None
+            return (device.get('ip'), device.get('port'), bool(device.get('auth'))) if device else None
         if {key(d) for d in devices} != {key(d) for d in current}:
             self.set_devices(devices)
 
@@ -140,10 +149,12 @@ class PhoneStreamDialog(QDialog):
 
     # ---- S3 预留 ----
     def set_devices(self, devices):
-        """devices: [{name, ip, port}]，来自 mDNS 发现"""
+        """devices: [{name, ip, port, auth}]，来自 mDNS 发现"""
         self.device_list.clear()
         for device in devices:
-            label = f"{device.get('name', 'Good-GYM Cam')}  {device['ip']}:{device.get('port', 8080)}"
+            suffix = f" [{T.get('device_requires_code')}]" if device.get('auth') else ''
+            label = (f"{device.get('name', 'Good-GYM Cam')}  "
+                     f"{device['ip']}:{device.get('port', 8080)}{suffix}")
             item = QListWidgetItem(label)
             item.setData(1000, device)
             self.device_list.addItem(item)
@@ -157,6 +168,23 @@ class PhoneStreamDialog(QDialog):
         device = item.data(1000)
         self.ip_edit.setText(device.get('ip', ''))
         self.port_edit.setText(str(device.get('port', 8080)))
+        if device.get('auth'):
+            self.status_label.setText(T.get('access_code_required'))
+            self.token_edit.setFocus()
+
+    def _selected_device(self):
+        """按当前 IP/端口在发现列表里找对应设备，判断它是否要求访问码。"""
+        host = self.ip_edit.text().strip()
+        try:
+            port = int(self.port_edit.text().strip() or 8080)
+        except ValueError:
+            port = 8080
+        for index in range(self.device_list.count()):
+            device = self.device_list.item(index).data(1000)
+            if (device and device.get('ip') == host
+                    and int(device.get('port', 8080)) == port):
+                return device
+        return None
 
     # ---- 动作 ----
     def _url(self):
@@ -167,12 +195,29 @@ class PhoneStreamDialog(QDialog):
             port = 8080
         if not host:
             return None
-        return f'http://{host}:{port}/video'
+        url = f'http://{host}:{port}/video'
+        code = self.token_edit.text().strip()
+        if code:
+            url += f'?token={quote(code, safe="")}'
+        return url
+
+    def _ensure_access_code(self):
+        """发现列表里明确标了 auth 的设备，没填码就不发起连接。"""
+        device = self._selected_device()
+        if device and device.get('auth') and not self.token_edit.text().strip():
+            message = T.get('access_code_required')
+            self.status_label.setText(message)
+            QMessageBox.warning(self, T.get('phone_stream'), message)
+            self.token_edit.setFocus()
+            return False
+        return True
 
     def _test_clicked(self):
         url = self._url()
         if not url:
             self.status_label.setText(T.get('need_ip'))
+            return
+        if not self._ensure_access_code():
             return
         ok, message = net_utils.check_peer_same_lan(self.ip_edit.text().strip())
         if ok is False:
@@ -195,6 +240,8 @@ class PhoneStreamDialog(QDialog):
         url = self._url()
         if not url:
             self.status_label.setText(T.get('need_ip'))
+            return
+        if not self._ensure_access_code():
             return
         ok, message = net_utils.check_peer_same_lan(self.ip_edit.text().strip())
         if ok is False:

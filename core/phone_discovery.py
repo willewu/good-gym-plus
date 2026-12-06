@@ -88,17 +88,22 @@ class PhoneDiscovery:
             if ipv4 is None:
                 return
             label = None
+            auth_required = False
             try:
                 if info.properties:
                     raw_label = info.properties.get(b'name')
                     if raw_label:
                         label = raw_label.decode('utf-8', 'ignore')
+                    raw_auth = info.properties.get(b'auth')
+                    if raw_auth:
+                        auth_required = raw_auth.decode('ascii', 'ignore').strip() == '1'
             except Exception:
                 label = None
             device = {
                 'name': label or (info.server or name).split('.')[0],
                 'ip': ipv4,
                 'port': info.port or 8080,
+                'auth': auth_required,
                 'raw': name,
             }
             with self._lock:

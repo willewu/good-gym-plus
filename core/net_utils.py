@@ -7,9 +7,24 @@
 
 import ipaddress
 import socket
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 # Android 模拟器 NAT 网段：真机校验时放行，便于不开真机也能测
 EMULATOR_NETWORKS = (ipaddress.ip_network('10.0.2.0/24'),)
+
+
+def redact_stream_url(url):
+    """Hide access tokens before putting a stream URL into logs or the UI."""
+    try:
+        parts = urlsplit(url)
+        if not parts.query:
+            return url
+        kept = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+                if key.lower() != 'token']
+        return urlunsplit((parts.scheme, parts.netloc, parts.path,
+                           urlencode(kept), parts.fragment))
+    except Exception:  # noqa: BLE001 - redaction must never break streaming
+        return str(url).split('?', 1)[0]
 
 
 def local_ip_towards(remote_host, timeout=1.0):

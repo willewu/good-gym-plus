@@ -26,6 +26,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.Executor
 import kotlin.math.exp
@@ -64,6 +65,7 @@ class MainActivity : Activity(), LifecycleOwner {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var addressView: TextView
+    private lateinit var pinView: TextView
     private lateinit var statusView: TextView
     private lateinit var statsView: TextView
     private lateinit var toggleButton: Button
@@ -89,6 +91,7 @@ class MainActivity : Activity(), LifecycleOwner {
     @Volatile
     private var streaming = false
 
+    private val secureRandom = SecureRandom()
     private val statsHandler = Handler(Looper.getMainLooper())
     private val statsTick = object : Runnable {
         override fun run() {
@@ -153,8 +156,17 @@ class MainActivity : Activity(), LifecycleOwner {
             text = "未开始"
             textSize = 22f
             setPadding(0, dp(16), 0, dp(6))
+            setTextIsSelectable(true)
         }
         layout.addView(addressView)
+
+        pinView = TextView(this).apply {
+            textSize = 30f
+            setPadding(0, 0, 0, dp(6))
+            setTextIsSelectable(true)
+            visibility = android.view.View.GONE
+        }
+        layout.addView(pinView)
 
         layout.addView(TextView(this).apply {
             text = "手机与电脑必须连接同一个 WiFi。设置只在停止状态下可改，修改后点「开始推流」生效。"
@@ -470,10 +482,14 @@ class MainActivity : Activity(), LifecycleOwner {
         val quality = qualityMin + qualityBar.progress
         val cameraSelector = cameraSelectors.getOrNull(cameraSpinner.selectedItemPosition)
             ?: CameraSelector.DEFAULT_BACK_CAMERA
+        // 每次开始推流生成一次性访问码；手机屏幕可见，电脑端连接时输入
+        val accessCode = debugAccessCode() ?: newAccessCode()
 
-        val mjpeg = MjpegServer(PORT) { remote -> SubnetGuard.isSameSubnet(this, remote) }
+        val mjpeg = MjpegServer(PORT, accessCode) { remote ->
+            SubnetGuard.isSameSubnet(this, remote)
+        }
         mjpeg.statusJson =
-            """{"device":"$deviceName","version":1,"requested":"${resolution.width}x${resolution.height}","fps":$fps,"quality":$quality,"port":$PORT}"""
+            """{"device":"$deviceName","version":1,"auth":1,"requested":"${resolution.width}x${resolution.height}","fps":$fps,"quality":$quality,"port":$PORT}"""
         mjpeg.start()
         server = mjpeg
 
@@ -497,7 +513,10 @@ class MainActivity : Activity(), LifecycleOwner {
         streamer = camera
 
         val nsd = NsdRegistrar(this)
-        nsd.register(deviceName, PORT, "${resolution.width}x${resolution.height}")
+        nsd.register(
+            deviceName, PORT, "${resolution.width}x${resolution.height}",
+            authRequired = true,
+        )
         registrar = nsd
 
         StreamForegroundService.start(this)
@@ -507,7 +526,9 @@ class MainActivity : Activity(), LifecycleOwner {
         setSettingsEnabled(false)
         toggleButton.text = "停止推流"
         addressView.text = "http://$ip:$PORT/video"
-        statusView.text = "推流中（请求 ${resolution.width}x${resolution.height} @${fps}fps q$quality）"
+        pinView.text = "访问码 $accessCode"
+        pinView.visibility = android.view.View.VISIBLE
+        statusView.text = "推流中，电脑连接时输入上方访问码（请求 ${resolution.width}x${resolution.height} @${fps}fps q$quality）"
         statsView.text = "等待首帧…"
         statsHandler.postDelayed(statsTick, 1000)
     }
@@ -542,7 +563,7 @@ class MainActivity : Activity(), LifecycleOwner {
         server?.let { owner ->
             owner.statusJson = String.format(
                 Locale.US,
-                """{"device":"%s","version":1,"actual":"%dx%d","fps":%.1f,"quality":%d,"port":%d}""",
+                """{"device":"%s","version":1,"auth":1,"actual":"%dx%d","fps":%.1f,"quality":%d,"port":%d}""",
                 "GoodGYM-" + (Build.MODEL ?: "phone").replace(' ', '-'),
                 size.width, size.height, camera.measuredFps, camera.jpegQuality, PORT
             )
@@ -665,7 +686,21 @@ class MainActivity : Activity(), LifecycleOwner {
         zoomLabel.text = "1.0x"
         toggleButton.text = "开始推流"
         addressView.text = "未开始"
+        pinView.text = ""
+        pinView.visibility = android.view.View.GONE
         statusView.text = "已停止"
         statsView.text = ""
+    }
+
+    /** 每次推流一条一次性访问码；调试包可用 --es access_code 固定，便于自动化测试 */
+    private fun newAccessCode(): String =
+        (secureRandom.nextInt(900000) + 100000).toString()
+
+    private fun debugAccessCode(): String? {
+        val debuggable = (applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable) return null
+        return intent?.getStringExtra("access_code")
+            ?.takeIf { it.matches(Regex("\\d{4,8}")) }
     }
 }

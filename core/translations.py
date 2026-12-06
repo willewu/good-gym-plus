@@ -391,8 +391,24 @@ class Translations:
             "en": "Connect Phone Camera",
         },
         "phone_stream_hint": {
-            "zh": "手机与电脑必须连接同一个 WiFi。先在手机上启动推流，再在这里点选或输入手机显示的 IP。",
-            "en": "Phone and PC must be on the same WiFi. Start streaming on the phone, then pick or type the IP shown there.",
+            "zh": "手机与电脑必须连接同一个 WiFi。先在手机上启动推流，再在这里点选或输入手机显示的 IP；手机显示了访问码时一并填写。",
+            "en": "Phone and PC must be on the same WiFi. Start streaming on the phone, then pick or type the IP shown there. Fill in the access code if the phone shows one.",
+        },
+        "access_code": {
+            "zh": "访问码:",
+            "en": "Access code:",
+        },
+        "access_code_placeholder": {
+            "zh": "手机屏幕显示的 6 位数字（没有则留空）",
+            "en": "6-digit code shown on the phone (leave empty if none)",
+        },
+        "access_code_required": {
+            "zh": "该手机要求访问码，请输入手机屏幕上显示的数字",
+            "en": "This phone requires the access code shown on its screen",
+        },
+        "device_requires_code": {
+            "zh": "需访问码",
+            "en": "code required",
         },
         "discovered_devices": {
             "zh": "发现的设备:",
@@ -423,8 +439,8 @@ class Translations:
             "en": "Testing connection...",
         },
         "probe_failed_open": {
-            "zh": "打不开视频流，请检查 IP、端口和手机是否已开始推流",
-            "en": "Cannot open the stream. Check the IP, port and whether the phone is streaming",
+            "zh": "打不开视频流。请检查 IP、端口和手机是否已开始推流；若手机显示了访问码，请填写后再试",
+            "en": "Cannot open the stream. Check the IP, port and whether the phone is streaming; fill in the access code if the phone shows one",
         },
         "probe_no_frame": {
             "zh": "已连上但收不到画面",

@@ -19,7 +19,7 @@ class NsdRegistrar(private val context: Context) {
         context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var listener: NsdManager.RegistrationListener? = null
 
-    fun register(serviceName: String, port: Int, resolution: String) {
+    fun register(serviceName: String, port: Int, resolution: String, authRequired: Boolean) {
         unregister()
         val info = NsdServiceInfo().apply {
             this.serviceName = serviceName
@@ -28,6 +28,8 @@ class NsdRegistrar(private val context: Context) {
             setAttribute("ver", "1")
             setAttribute("res", resolution)
             setAttribute("name", serviceName)
+            // 只广播"需要访问码"，访问码本身不出现在 mDNS 里
+            setAttribute("auth", if (authRequired) "1" else "0")
         }
         val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(registered: NsdServiceInfo) {

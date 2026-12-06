@@ -1,22 +1,26 @@
 package com.goodgym.cam
 
+import android.net.Uri
 import android.util.Log
 import java.io.BufferedOutputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 极简 MJPEG over HTTP 服务。
- *  - GET /video   multipart/x-mixed-replace，与 tools/fake_phone_mjpeg.py 协议一致
- *  - GET /status  JSON
+ *  - GET /video?token=...   multipart/x-mixed-replace，与 tools/fake_phone_mjpeg.py 协议一致
+ *  - GET /status?token=...  JSON
  * 单客户端：新连接会踢掉旧连接（健身场景一对一）。
+ * 访问码错误时直接 401，不进入 stream()，因此不会踢掉正在看的电脑。
  */
 class MjpegServer(
     private val port: Int = 8080,
+    private val accessCode: String = "",
     private val peerAllowed: (InetAddress) -> Pair<Boolean, String>
 ) {
     companion object {
@@ -90,15 +94,32 @@ class MjpegServer(
     private fun serve(socket: Socket) {
         try {
             socket.tcpNoDelay = true
+            socket.soTimeout = 10_000  // 慢连接不能长期占着握手线程
             val reader = socket.getInputStream().bufferedReader()
             val requestLine = reader.readLine() ?: return
+            var headerToken: String? = null
             var line = reader.readLine()
-            while (!line.isNullOrEmpty()) line = reader.readLine()
-            val path = requestLine.split(' ').getOrNull(1) ?: "/"
+            while (!line.isNullOrEmpty()) {
+                val separator = line.indexOf(':')
+                if (separator > 0 && line.substring(0, separator).trim()
+                        .equals("X-Auth-Token", ignoreCase = true)
+                ) {
+                    headerToken = line.substring(separator + 1).trim()
+                }
+                line = reader.readLine()
+            }
+            val target = requestLine.split(' ').getOrNull(1) ?: "/"
+            val uri = Uri.parse(target)
+            val path = uri.path ?: "/"
+            val token = uri.getQueryParameter("token") ?: headerToken
             val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
 
             when {
                 path.startsWith("/status") -> {
+                    if (!isAuthorized(token)) {
+                        sendUnauthorized(out)
+                        return
+                    }
                     val body = statusJson.toByteArray()
                     out.write(
                         ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
@@ -107,7 +128,13 @@ class MjpegServer(
                     out.write(body)
                     out.flush()
                 }
-                path.startsWith("/video") -> stream(out, socket)
+                path.startsWith("/video") -> {
+                    if (!isAuthorized(token)) {
+                        sendUnauthorized(out)
+                        return
+                    }
+                    stream(out, socket)
+                }
                 else -> {
                     out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                     out.flush()
@@ -118,6 +145,27 @@ class MjpegServer(
         } finally {
             try { socket.close() } catch (_: Exception) {}
         }
+    }
+
+    /** 空访问码表示不启用鉴权（仅用于本地测试）。 */
+    private fun isAuthorized(candidate: String?): Boolean {
+        if (accessCode.isBlank()) return true
+        if (candidate.isNullOrBlank()) return false
+        return MessageDigest.isEqual(
+            candidate.toByteArray(Charsets.UTF_8),
+            accessCode.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private fun sendUnauthorized(out: OutputStream) {
+        val body = "需要访问码：请在电脑端输入手机屏幕上显示的数字\n".toByteArray(Charsets.UTF_8)
+        out.write(
+            ("HTTP/1.1 401 Unauthorized\r\n" +
+                "Content-Type: text/plain; charset=utf-8\r\n" +
+                "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray()
+        )
+        out.write(body)
+        out.flush()
     }
 
     private fun stream(out: OutputStream, socket: Socket) {
