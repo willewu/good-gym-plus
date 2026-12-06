@@ -28,12 +28,6 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
 ### 📱 立即下载 GoodGYM iOS App
 
-<img src="assets/ios-demo.gif" width="250px" alt="Good-GYM iOS 演示">
-<img src="assets/Screenshot-ch-appstore.jpg" width="250px" alt="Good-GYM App Store">
-<img src="assets/Screenshot-ch-history.PNG" width="250px" alt="历史记录">
- <img src="assets/Screenshot-ch-goal.PNG" width="250px" alt="目标设置">
- <img src="assets/Screenshot-ch-setting.PNG" width="250px" alt="设置">
-
 [![App Store 下载](https://img.shields.io/badge/App_Store-下载-black?logo=apple&logoColor=white&style=for-the-badge)](https://apps.apple.com/cn/app/goodgym/id6761142874?l=en-GB)
 
 </div>
@@ -65,8 +59,6 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 - [ ] 添加语音交互控制
 
 ---
-
-<img src="assets/demo.gif" width="800px" alt="演示"> <img src="assets/demo-status.gif" width="800px" alt="演示">
 
 ## ✨ 功能特点
 

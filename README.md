@@ -30,12 +30,6 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 
 ### 📱 Download Good-GYM for iOS
 
-<img src="assets/ios-demo-en.gif" width="250px" alt="Good-GYM iOS demo">
-<img src="assets/Screenshot-ch-appstore.jpg" width="250px" alt="Good-GYM App Store">
-<img src="assets/Screenshot-en-history.PNG" width="250px" alt="Workout history">
-<img src="assets/Screenshot-en-goal.PNG" width="250px" alt="Goal settings">
-<img src="assets/Screenshot-en-setting.PNG" width="250px" alt="Settings">
-
 [![Download on the App Store](https://img.shields.io/badge/Download_on_the-App_Store-black?logo=apple&logoColor=white&style=for-the-badge)](https://apps.apple.com/cn/app/goodgym/id6761142874?l=en-GB)
 
 </div>
@@ -67,8 +61,6 @@ https://www.xiaohongshu.com/explore/69a3fc8f000000001a01d824?xsec_token=ABhBaGBX
 - [ ] Add voice interaction control
 
 ---
-
-<img src="https://raw.githubusercontent.com/yo-WASSUP/Good-GYM/master/assets/demo-en.gif" width="800px" alt="Demo"> <img src="assets/demo-status-en.gif" width="800px" alt="Status demo">
 
 ## ✨ Features
 
