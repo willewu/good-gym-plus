@@ -33,6 +33,24 @@ class VideoDisplay(QWidget):
         self.setMinimumSize(260, 260)
 
         self.layout.addWidget(self.image_label, 0, Qt.AlignCenter)
+
+        # 姿态质量提示：叠在画面顶部，半透明底，不挡鼠标
+        self.hint_label = QLabel('', self)
+        self.hint_label.setObjectName("PoseHint")
+        self.hint_label.setAlignment(Qt.AlignCenter)
+        self.hint_label.setWordWrap(True)
+        self.hint_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.hint_label.setStyleSheet("""
+            QLabel#PoseHint {
+                background-color: rgba(12, 16, 22, 220);
+                color: #FFD166;
+                border: 1px solid #6B5426;
+                border-radius: 8px;
+                padding: 8px 14px;
+                font-size: 14px;
+            }
+        """)
+        self.hint_label.hide()
         
         # Default settings
         self.is_portrait = True
@@ -98,6 +116,36 @@ class VideoDisplay(QWidget):
         except Exception as e:
             print(f"Error updating image: {e}")
     
+    def set_hint(self, text):
+        """显示/清除画面顶部的姿态提示；空字符串表示隐藏。"""
+        text = (text or '').strip()
+        if not text:
+            self.hint_label.hide()
+            return
+        self.hint_label.setText(text)
+        self.hint_label.show()
+        self.hint_label.raise_()
+        self._position_hint()
+
+    def _position_hint(self):
+        if not self.hint_label.isVisible():
+            return
+        self.layout.activate()
+        area = self.image_label.geometry()
+        if area.width() <= 0 or area.height() <= 0:
+            return
+        width = max(180, min(520, area.width() - 32))
+        self.hint_label.setFixedWidth(width)
+        height = self.hint_label.heightForWidth(width)
+        if height <= 0:
+            height = self.hint_label.sizeHint().height()
+        height = max(30, height + 18)
+        self.hint_label.setFixedHeight(height)
+        x = area.x() + (area.width() - width) // 2
+        y = area.y() + 12
+        y = min(y, area.y() + max(0, area.height() - height - 8))
+        self.hint_label.move(max(area.x(), x), y)
+
     def resizeEvent(self, event):
         """Maintain aspect ratio when component is resized"""
         super().resizeEvent(event)
@@ -127,6 +175,7 @@ class VideoDisplay(QWidget):
             
         # Set label size and margins
         self.layout.setContentsMargins(margin_h, margin_v, margin_h, margin_v)
+        self._position_hint()
         
     def update_aspect_ratio(self, frame_aspect_ratio):
         """Update display settings based on actual frame aspect ratio

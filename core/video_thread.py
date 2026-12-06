@@ -5,6 +5,8 @@ import os
 from threading import Lock
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 
+from core.net_utils import redact_stream_url
+
 class VideoThread(QThread):
     """Video stream processing thread to avoid UI freezing"""
     change_pixmap_signal = pyqtSignal(np.ndarray, object, float)
@@ -17,6 +19,8 @@ class VideoThread(QThread):
         self.buffer_size = 1  # Buffer size, set to 1 to avoid delay
         self.video_file = None  # Local video file path
         self.stream_url = None  # Phone MJPEG stream (http://ip:port/video)
+        # 手机推流的原始画面方向（旋转前），用于界面提示"竖屏模式"是否匹配
+        self.stream_source_portrait = False
         self.is_camera = True  # Whether to use camera
         self.fps = 30  # Default frame rate
         self.loop_video = False  # Control whether to loop video playback
@@ -248,13 +252,13 @@ class VideoThread(QThread):
             cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 cap.release()
-                print(f"Stream unavailable, retry in {backoff:.0f}s: {url}")
+                print(f"Stream unavailable, retry in {backoff:.0f}s: {redact_stream_url(url)}")
                 if self._sleep_interruptible(backoff):
                     break
                 backoff = min(backoff * 2, 8.0)
                 continue
 
-            print(f"Stream connected: {url}")
+            print(f"Stream connected: {redact_stream_url(url)}")
             backoff = 1.0
             stall_since = None
             while self._run_flag and self.stream_url == url:
@@ -270,6 +274,7 @@ class VideoThread(QThread):
                     time.sleep(0.02)
                     continue
                 stall_since = None
+                self.stream_source_portrait = frame.shape[0] > frame.shape[1]
 
                 if now - last_emit < emit_interval:
                     continue

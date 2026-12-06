@@ -7,6 +7,8 @@ import os
 import time
 from PyQt5.QtWidgets import QFileDialog
 from PyQt5.QtCore import QTimer
+from core.net_utils import redact_stream_url
+from core.pose_quality import PoseQualityMonitor, build_sample
 from core.translations import Translations as T
 
 class VideoProcessor:
@@ -19,11 +21,15 @@ class VideoProcessor:
         self._last_pose_time = 0
         self._last_metric_time = 0
         self._cached_pose = None
+        self.pose_quality = PoseQualityMonitor()
+        self._hint_text = ''
 
     def reset_pose_cache(self):
         self._last_pose_time = 0
         self._last_metric_time = 0
         self._cached_pose = None
+        self.pose_quality.reset()
+        self._apply_pose_hint('')
 
     def _get_pose_result(self, inference_frame):
         frame_shape = inference_frame.shape[:2]
@@ -142,6 +148,7 @@ class VideoProcessor:
             
             # 更新UI组件
             if pose_updated:
+                self.update_pose_hint(pose_result, inference_frame)
                 self.update_ui_components(current_angle, keypoints)
             
         except Exception as e:
@@ -286,6 +293,52 @@ class VideoProcessor:
             print(f"Error drawing angle lines: {e}")
             return frame
     
+    def _required_joints(self):
+        """当前动作计数实际依赖的关节下标（来自 exercises.json）。"""
+        counter = getattr(self.main_window, 'exercise_counter', None)
+        configs = getattr(counter, 'exercise_configs', {}) if counter else {}
+        config = configs.get(getattr(self.main_window, 'exercise_type', ''), {}) or {}
+        keypoints_cfg = config.get('keypoints') or {}
+        required = []
+        for side in ('left', 'right'):
+            required.extend(keypoints_cfg.get(side, []) or [])
+        return sorted({int(index) for index in required
+                       if isinstance(index, (int, float))})
+
+    def update_pose_hint(self, pose_result, inference_frame):
+        """根据最近几秒的关键点质量，在视频上给一条可操作的提示。"""
+        try:
+            counter = getattr(self.main_window, 'exercise_counter', None)
+            diagnostics = getattr(counter, 'last_diagnostics', {}) if counter else {}
+            reject = diagnostics.get('reject', '') if isinstance(diagnostics, dict) else ''
+            thread = getattr(self.main_window, 'video_thread', None)
+            is_stream = bool(getattr(thread, 'stream_url', None)) if thread else False
+            if is_stream:
+                portrait = bool(getattr(thread, 'stream_source_portrait', False))
+            else:
+                portrait = (inference_frame is not None
+                            and inference_frame.shape[0] > inference_frame.shape[1])
+            item = build_sample(
+                pose_result.get('keypoints'),
+                self._required_joints(),
+                reject=reject,
+                is_stream=is_stream,
+                frame_portrait=portrait,
+                rotate=bool(getattr(self.main_window, 'rotation_mode', False)),
+            )
+            self._apply_pose_hint(self.pose_quality.update(item))
+        except Exception as error:  # noqa: BLE001 - 提示失败不能拖垮视频
+            print(f"Pose hint update failed: {error}")
+
+    def _apply_pose_hint(self, text):
+        text = text or ''
+        if text == self._hint_text:
+            return
+        self._hint_text = text
+        display = getattr(self.main_window, 'video_display', None)
+        if display is not None and hasattr(display, 'set_hint'):
+            display.set_hint(text)
+
     def update_ui_components(self, current_angle, keypoints):
         """更新UI组件显示"""
         try:
@@ -348,7 +401,8 @@ class VideoProcessor:
             self.main_window.is_camera_source = False
             self.main_window.current_video_file = None
             self.main_window.current_stream_url = url
-            self.main_window.statusBar.showMessage(T.get('connecting_stream') + url)
+            self.main_window.statusBar.showMessage(
+                T.get('connecting_stream') + redact_stream_url(url))
             self.main_window.video_thread.set_stream(url)
             self.main_window.video_thread.set_rotation(self.main_window.rotation_mode)
             self.main_window.video_thread.set_mirror(self.main_window.mirror_mode)
