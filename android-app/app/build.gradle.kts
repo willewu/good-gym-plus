@@ -26,6 +26,15 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.4"
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://api.github.com/repos/willewu/goodgym-cam-releases/contents/update_manifest.json\"",
+        )
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

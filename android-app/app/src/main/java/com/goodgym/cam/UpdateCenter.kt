@@ -2,13 +2,11 @@ package com.goodgym.cam
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.ProgressDialog
 import android.util.Log
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.util.Locale
 
 /**
  * 应用内更新的 UI 与流程：检查、下载、取消、安装权限续装。
@@ -19,12 +17,6 @@ class UpdateCenter(
     private val statusSink: (String) -> Unit,
     private val isStreaming: () -> Boolean,
 ) {
-
-    companion object {
-        /** 更新清单（GitHub Contents API；raw 域名在国内常被干扰） */
-        private const val MANIFEST_URL =
-            "https://api.github.com/repos/willewu/goodgym-cam-releases/contents/update_manifest.json"
-    }
 
     private lateinit var updateButton: Button
     private lateinit var versionView: TextView
@@ -56,7 +48,7 @@ class UpdateCenter(
     fun checkUpdates() {
         updateButton.isEnabled = false
         updateButton.text = "检查中…"
-        UpdateManager.check(MANIFEST_URL, versionCode()) { result ->
+        UpdateManager.check(BuildConfig.UPDATE_MANIFEST_URL, versionCode()) { result ->
             updateButton.isEnabled = true
             updateButton.text = "检查更新"
             Log.i("UpdateCheck", when (result) {
@@ -118,12 +110,7 @@ class UpdateCenter(
     private fun downloadUpdate(manifest: UpdateManager.Manifest) {
         downloadCancelledByUser = false
         var task: UpdateManager.DownloadTask? = null
-        val progress = ProgressDialog(activity).apply {
-            setTitle("正在下载更新")
-            setMessage("准备中…")
-            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-            setMax(100)
-            setCancelable(true)
+        val progress = DownloadProgressDialog(activity).apply {
             setOnCancelListener {
                 downloadCancelledByUser = true
                 task?.cancel()
@@ -136,12 +123,7 @@ class UpdateCenter(
             urls = urls,
             expectedSha256 = manifest.sha256,
             onProgress = { percent, speedBps ->
-                if (percent >= 0) progress.progress = percent
-                val speed = speedBps / 1024.0 / 1024.0
-                progress.setMessage(
-                    String.format(Locale.US, "%.1f MB/s", speed) +
-                        if (percent >= 0) " · $percent%" else ""
-                )
+                progress.update(percent, speedBps)
             },
             onDone = { file, error ->
                 activeDownload = null
@@ -228,22 +210,9 @@ class UpdateCenter(
             .show()
     }
 
-    private fun versionCode(): Int = try {
-        val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            info.longVersionCode.toInt()
-        } else {
-            @Suppress("DEPRECATION") info.versionCode
-        }
-    } catch (error: Exception) {
-        0
-    }
+    private fun versionCode(): Int = BuildConfig.VERSION_CODE
 
-    private fun versionName(): String = try {
-        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "?"
-    } catch (error: Exception) {
-        "?"
-    }
+    private fun versionName(): String = BuildConfig.VERSION_NAME
 
     private fun dp(value: Int) =
         (value * activity.resources.displayMetrics.density).toInt()

@@ -81,15 +81,13 @@ class MainActivity : Activity(), LifecycleOwner {
 
         // 调试钩子：仅 debuggable 包生效，方便 adb 无接触启动
         //   adb shell am start -n com.goodgym.cam/.MainActivity --ez autostart true
-        val debuggable = (applicationInfo.flags and
-            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (debuggable && intent?.getBooleanExtra("autostart", false) == true) {
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("autostart", false) == true) {
             toggleButton.post { if (!streaming) startStreaming() }
         }
-        if (debuggable && intent?.getBooleanExtra("check_update", false) == true) {
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("check_update", false) == true) {
             toggleButton.post { updateCenter.checkUpdates() }
         }
-        if (debuggable && intent?.getBooleanExtra("test_install", false) == true) {
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("test_install", false) == true) {
             toggleButton.post { updateCenter.testInstallCached() }
         }
     }
@@ -382,9 +380,7 @@ class MainActivity : Activity(), LifecycleOwner {
         (secureRandom.nextInt(900000) + 100000).toString()
 
     private fun debugAccessCode(): String? {
-        val debuggable = (applicationInfo.flags and
-            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (!debuggable) return null
+        if (!BuildConfig.DEBUG) return null
         return intent?.getStringExtra("access_code")
             ?.takeIf { it.matches(Regex("\\d{4,8}")) }
     }

@@ -19,7 +19,9 @@ import android.os.IBinder
 class StreamForegroundService : Service() {
 
     companion object {
-        private const val CHANNEL = "goodgym_stream"
+        // 渠道名创建后无法可靠修改，升级时换新 ID 并清理旧渠道
+        private const val CHANNEL = "goodgym_stream_v2"
+        private const val LEGACY_CHANNEL = "goodgym_stream"
         private const val NOTIFICATION_ID = 42
         private const val ACTION_STOP = "com.goodgym.cam.STOP"
 
@@ -38,8 +40,15 @@ class StreamForegroundService : Service() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
+            try {
+                manager.deleteNotificationChannel(LEGACY_CHANNEL)
+            } catch (_: Exception) {
+                // 旧渠道可能本就不存在
+            }
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Camera streaming", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "摄像头推流", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "推流期间保持此通知可见；点通知可回到 App，点停止可结束推流"
+                }
             )
         }
     }
