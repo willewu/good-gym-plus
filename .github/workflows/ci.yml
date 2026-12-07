@@ -23,6 +23,8 @@ jobs:
         run: python tests/test_pose_quality.py
       - name: Adaptive inference rate tests
         run: python tests/test_adaptive_rate.py
+      - name: Frame log rotation tests
+        run: python tests/test_frame_logger.py
 
   android-tests-build:
     runs-on: ubuntu-latest
