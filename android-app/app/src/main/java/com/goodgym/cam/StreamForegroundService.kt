@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.IBinder
 
 /**
- * 只负责让进程在后台存活并给出通知；相机与 HTTP 服务由 MainActivity 持有。
+ * 只负责推流期间的前台通知与快捷停止；相机与 HTTP 服务由 MainActivity 持有。
+ * 因此推流是"仅前台"契约：Activity 进入后台会主动停流，服务也不再粘性重启，
+ * 避免系统重建服务后留下一条没有相机的假通知。
  * API 34 起 foregroundServiceType 必须在 Manifest 声明（已声明 camera）。
  */
 class StreamForegroundService : Service() {
@@ -60,13 +62,13 @@ class StreamForegroundService : Service() {
         )
         val notification: Notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("GoodGYM Cam")
-            .setContentText("正在推流给电脑，保持本通知可见")
+            .setContentText("正在推流给电脑（请保持 App 在前台）")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setOngoing(true)
             .setContentIntent(openIntent)
             .addAction(Notification.Action.Builder(null, "停止推流", stopIntent).build())
             .build()
         startForeground(NOTIFICATION_ID, notification)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 }

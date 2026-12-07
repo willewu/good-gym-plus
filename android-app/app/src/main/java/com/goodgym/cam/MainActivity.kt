@@ -35,7 +35,8 @@ import kotlin.math.sqrt
 
 /**
  * 单页界面：开始/停止推流 + 分辨率/帧率/画质调节（持久化）。
- * 相机绑定在本 Activity 的 lifecycle 上；前台服务只负责保活与通知。
+ * 推流契约是"仅前台"：相机与 HTTP 服务都由 Activity 持有，进入后台即停止；
+ * 前台服务只负责通知和快捷停止，避免出现"通知还在、画面没了"的假推流。
  * 推流中会显示相机"实际交付"的尺寸与实测编码帧率，便于按真机调优。
  */
 class MainActivity : Activity(), LifecycleOwner {
@@ -130,6 +131,12 @@ class MainActivity : Activity(), LifecycleOwner {
     }
 
     override fun onStop() {
+        // CameraX 会在 ON_STOP 解绑相机；与其留下"通知在推流、实际没画面"，
+        // 不如显式停止，把"仅前台"的契约做实。
+        if (streaming) {
+            stopStreaming()
+            statusView.text = "已停止推流：App 进入后台。推流仅在前台运行，回到 App 重新开始即可"
+        }
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         super.onStop()
     }

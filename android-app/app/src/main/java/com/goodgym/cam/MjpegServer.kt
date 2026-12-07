@@ -36,7 +36,9 @@ class MjpegServer(
     private var frameSeq = 0
     /** 真正写给客户端的帧数：与"编码帧数"不同，能暴露带宽瓶颈 */
     private val sentCount = java.util.concurrent.atomic.AtomicLong()
-    @Volatile private var client: Socket? = null
+    /** client/clientCount 必须成对更新；旧连接收尾不能清掉新连接的状态 */
+    private val clientLock = Any()
+    private var client: Socket? = null
 
     fun sentFrames(): Long = sentCount.get()
 
@@ -75,11 +77,15 @@ class MjpegServer(
     fun stop() {
         running.set(false)
         try { serverSocket?.close() } catch (_: Exception) {}
-        try { client?.close() } catch (_: Exception) {}
+        val active = synchronized(clientLock) {
+            val current = client
+            client = null
+            clientCount = 0
+            current
+        }
+        try { active?.close() } catch (_: Exception) {}
         serverSocket = null
         acceptThread = null
-        client = null
-        clientCount = 0
     }
 
     /** 相机线程调用；只保留最新一帧，旧帧自然被覆盖（背压） */
@@ -169,29 +175,43 @@ class MjpegServer(
     }
 
     private fun stream(out: OutputStream, socket: Socket) {
-        client?.let { try { it.close() } catch (_: Exception) {} }
-        client = socket
-        clientCount = 1
-        out.write(
-            ("HTTP/1.1 200 OK\r\n" +
-                "Content-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
-                "Cache-Control: no-store\r\nPragma: no-cache\r\nConnection: close\r\n\r\n").toByteArray()
-        )
-        out.flush()
-
-        var lastSeq = -1
-        while (running.get() && !socket.isClosed) {
-            val (seq, jpeg) = awaitFrame(lastSeq)
-            if (jpeg == null || seq == lastSeq) continue
-            lastSeq = seq
-            out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.size}\r\n\r\n".toByteArray())
-            out.write(jpeg)
-            out.write("\r\n".toByteArray())
-            out.flush()
-            sentCount.incrementAndGet()
+        // 原子地换上新客户端，旧连接在锁外关闭
+        val previous = synchronized(clientLock) {
+            val old = client
+            client = socket
+            clientCount = 1
+            old
         }
-        client = null
-        clientCount = 0
+        try { previous?.close() } catch (_: Exception) {}
+
+        try {
+            out.write(
+                ("HTTP/1.1 200 OK\r\n" +
+                    "Content-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
+                    "Cache-Control: no-store\r\nPragma: no-cache\r\nConnection: close\r\n\r\n").toByteArray()
+            )
+            out.flush()
+
+            var lastSeq = -1
+            while (running.get() && !socket.isClosed) {
+                val (seq, jpeg) = awaitFrame(lastSeq)
+                if (jpeg == null || seq == lastSeq) continue
+                lastSeq = seq
+                out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.size}\r\n\r\n".toByteArray())
+                out.write(jpeg)
+                out.write("\r\n".toByteArray())
+                out.flush()
+                sentCount.incrementAndGet()
+            }
+        } finally {
+            // 只有当前客户端才有资格清状态；旧连接收尾不能误清新连接
+            synchronized(clientLock) {
+                if (client === socket) {
+                    client = null
+                    clientCount = 0
+                }
+            }
+        }
     }
 
     private fun awaitFrame(lastSeq: Int): Pair<Int, ByteArray?> {
