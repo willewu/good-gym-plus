@@ -7,6 +7,7 @@ import os
 import time
 from PyQt5.QtWidgets import QFileDialog
 from PyQt5.QtCore import QTimer
+from core.adaptive_rate import AdaptivePoseRate
 from core.net_utils import redact_stream_url
 from core.pose_quality import PoseQualityMonitor, build_sample
 from core.translations import Translations as T
@@ -16,7 +17,7 @@ class VideoProcessor:
     
     def __init__(self, main_window):
         self.main_window = main_window
-        self.pose_interval_seconds = 1 / 20
+        self.pose_rate = AdaptivePoseRate()
         self.metric_interval_seconds = 0.25
         self._last_pose_time = 0
         self._last_metric_time = 0
@@ -28,8 +29,11 @@ class VideoProcessor:
         self._last_pose_time = 0
         self._last_metric_time = 0
         self._cached_pose = None
+        self.pose_rate.reset()
         self.pose_quality.reset()
         self._apply_pose_hint('')
+        if hasattr(self.main_window, 'status_rail'):
+            self.main_window.status_rail.update_pose_rate(self.pose_rate.hz)
 
     def _get_pose_result(self, inference_frame):
         frame_shape = inference_frame.shape[:2]
@@ -37,7 +41,7 @@ class VideoProcessor:
         should_infer = (
             self._cached_pose is None
             or self._cached_pose["shape"] != frame_shape
-            or now - self._last_pose_time >= self.pose_interval_seconds
+            or now - self._last_pose_time >= self.pose_rate.interval_seconds
         )
 
         did_infer = False
@@ -47,8 +51,10 @@ class VideoProcessor:
                 inference_frame, self.main_window.exercise_type
             )
             inference_ms = (time.perf_counter() - inference_start) * 1000
+            rate_hz = self.pose_rate.observe(inference_ms)
             if hasattr(self.main_window, "status_rail"):
                 self.main_window.status_rail.update_inference(inference_ms)
+                self.main_window.status_rail.update_pose_rate(rate_hz)
 
             self._cached_pose = {
                 "current_angle": current_angle,

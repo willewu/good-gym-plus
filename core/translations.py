@@ -51,6 +51,10 @@ class Translations:
             "zh": "AI FPS",
             "en": "AI FPS",
         },
+        "inference_rate": {
+            "zh": "推理频率",
+            "en": "Inference rate",
+        },
         
         # Menu items
         "tools_menu": {

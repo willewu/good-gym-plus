@@ -54,6 +54,7 @@ class WorkoutStatusRail(QFrame):
         self.phase_label, self.phase_value = self._add_metric(layout, T.get("current_phase"), T.get("prepare"))
         self.fps_label, self.fps_value = self._add_metric(layout, T.get("camera_fps"), "0")
         self.ai_label, self.ai_value = self._add_metric(layout, T.get("ai_fps"), "--")
+        self.rate_label, self.rate_value = self._add_metric(layout, T.get("inference_rate"), "20 Hz")
 
         layout.addStretch(1)
 
@@ -112,6 +113,15 @@ class WorkoutStatusRail(QFrame):
             return
         self.ai_value.setText(value)
 
+    def update_pose_rate(self, hz):
+        try:
+            value = f"{float(hz):.0f} Hz"
+        except (TypeError, ValueError):
+            value = "--"
+        if self.rate_value.text() == value:
+            return
+        self.rate_value.setText(value)
+
     def update_camera(self, camera_index):
         return
 
@@ -121,6 +131,7 @@ class WorkoutStatusRail(QFrame):
         self.phase_label.setText(T.get("current_phase"))
         self.fps_label.setText(T.get("camera_fps"))
         self.ai_label.setText(T.get("ai_fps"))
+        self.rate_label.setText(T.get("inference_rate"))
         self.phase_value.setText(T.get("prepare"))
 
 
