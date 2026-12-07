@@ -15,6 +15,12 @@ gradlew.bat :app:assembleDebug
 首次构建需要联网拉取 AGP / CameraX 依赖，仓库已配置阿里云镜像。
 `local.properties` 里的 `sdk.dir` 指向本机 SDK，**不要提交**。
 
+**发布签名**：`assembleRelease` 读取 `android-app/keystore.properties`（已在 .gitignore 中，
+密钥与密码材料放在仓库外）。该文件不存在时会产出未签名 release 包。
+构建后用 `apksigner` 校验证书，指纹必须与 `android-app/release-cert.sha256` 一致；
+正式发版使用 `tools/release_android.py`，它会串起测试、签名校验、Release 和清单更新。
+早期 debug 签名版本不能直接升级到 release 签名版本，需要卸载一次。
+
 ## 安装与使用
 
 1. `adb install -r app\build\outputs\apk\debug\app-debug.apk`，或直接把 APK 传到手机安装。

@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -79,6 +80,10 @@ class MainActivity : Activity(), LifecycleOwner {
     private lateinit var zoomLabel: TextView
     private lateinit var updateButton: Button
     private lateinit var versionView: TextView
+    private var activeDownload: UpdateManager.DownloadTask? = null
+    private var downloadCancelledByUser = false
+    private var pendingApk: java.io.File? = null
+    private var waitingForInstallPermission = false
     private var cameraIds: List<String> = emptyList()
     private var cameraSelectors: List<CameraSelector> = emptyList()
 
@@ -130,6 +135,15 @@ class MainActivity : Activity(), LifecycleOwner {
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 从"安装未知应用"设置页返回：更新包已下载好，直接提示继续安装，不再重新下载
+        if (waitingForInstallPermission && pendingApk?.exists() == true) {
+            waitingForInstallPermission = false
+            promptInstallPending()
+        }
+    }
+
     override fun onStop() {
         // CameraX 会在 ON_STOP 解绑相机；与其留下"通知在推流、实际没画面"，
         // 不如显式停止，把"仅前台"的契约做实。
@@ -142,6 +156,8 @@ class MainActivity : Activity(), LifecycleOwner {
     }
 
     override fun onDestroy() {
+        activeDownload?.cancel()
+        activeDownload = null
         stopStreaming()
         statsHandler.removeCallbacks(statsTick)
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
@@ -638,16 +654,22 @@ class MainActivity : Activity(), LifecycleOwner {
     }
 
     private fun downloadUpdate(manifest: UpdateManager.Manifest) {
+        downloadCancelledByUser = false
+        var task: UpdateManager.DownloadTask? = null
         val progress = ProgressDialog(this).apply {
             setTitle("正在下载更新")
             setMessage("准备中…")
             setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
             setMax(100)
-            setCancelable(false)
+            setCancelable(true)
+            setOnCancelListener {
+                downloadCancelledByUser = true
+                task?.cancel()
+            }
             show()
         }
         val urls = listOf(manifest.apkUrl) + manifest.mirrors
-        UpdateManager.download(
+        task = UpdateManager.download(
             context = this,
             urls = urls,
             expectedSha256 = manifest.sha256,
@@ -661,21 +683,84 @@ class MainActivity : Activity(), LifecycleOwner {
             },
             onDone = { file, error ->
                 progress.dismiss()
-                if (file == null) {
+                activeDownload = null
+                if (downloadCancelledByUser) {
+                    statusView.text = "已取消更新"
+                } else if (file == null) {
                     AlertDialog.Builder(this)
                         .setTitle("下载失败")
                         .setMessage(error ?: "请稍后重试")
                         .setPositiveButton("好", null)
                         .show()
-                } else if (!UpdateManager.install(this, file)) {
-                    AlertDialog.Builder(this)
-                        .setTitle("需要授权")
-                        .setMessage("请在系统设置里允许 GoodGYM Cam「安装未知应用」，返回后再点一次「检查更新」即可安装。")
-                        .setPositiveButton("好", null)
-                        .show()
+                } else {
+                    pendingApk = file
+                    when (UpdateManager.install(this, file)) {
+                        UpdateManager.InstallResult.STARTED -> Unit
+                        UpdateManager.InstallResult.NEEDS_PERMISSION -> {
+                            waitingForInstallPermission = true
+                            Toast.makeText(
+                                this,
+                                "已打开设置，请允许安装未知应用；返回后会提示继续安装",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        UpdateManager.InstallResult.FAILED -> {
+                            pendingApk = null
+                            AlertDialog.Builder(this)
+                                .setTitle("无法安装")
+                                .setMessage("无法调起系统安装器，请稍后重试")
+                                .setPositiveButton("好", null)
+                                .show()
+                        }
+                    }
                 }
             }
         )
+        activeDownload = task
+    }
+
+    /** 从安装权限设置页返回后，用已下载并校验过的更新包继续安装 */
+    private fun promptInstallPending() {
+        val apk = pendingApk ?: return
+        if (!apk.exists()) {
+            pendingApk = null
+            AlertDialog.Builder(this)
+                .setTitle("更新包不可用")
+                .setMessage("更新包已被清理，请重新检查更新")
+                .setPositiveButton("好", null)
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("继续安装")
+            .setMessage("更新包已下载完成，是否现在安装？")
+            .setPositiveButton("继续安装") { _, _ ->
+                when (UpdateManager.install(this, apk)) {
+                    UpdateManager.InstallResult.STARTED -> pendingApk = null
+                    UpdateManager.InstallResult.NEEDS_PERMISSION -> {
+                        waitingForInstallPermission = true
+                        Toast.makeText(
+                            this,
+                            "仍未获得安装权限，请在设置中允许后返回",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    UpdateManager.InstallResult.FAILED -> {
+                        pendingApk?.delete()
+                        pendingApk = null
+                        AlertDialog.Builder(this)
+                            .setTitle("无法安装")
+                            .setMessage("无法调起系统安装器，请稍后重试")
+                            .setPositiveButton("好", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("稍后") { _, _ ->
+                apk.delete()
+                pendingApk = null
+            }
+            .show()
     }
 
     private fun stopStreaming() {
@@ -721,7 +806,7 @@ class MainActivity : Activity(), LifecycleOwner {
             android.util.Log.w("UpdateCheck", "test_install: no cached apk")
             return
         }
-        val started = UpdateManager.install(this, apk)
-        android.util.Log.i("UpdateCheck", "test_install started=$started")
+        val result = UpdateManager.install(this, apk)
+        android.util.Log.i("UpdateCheck", "test_install result=$result")
     }
 }

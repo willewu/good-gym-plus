@@ -16,6 +16,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 应用内更新（照搬看房记录 / 拾光日记的清单约定）：
@@ -46,6 +48,30 @@ object UpdateManager {
         data class Error(val message: String) : CheckResult()
     }
 
+    enum class InstallResult { STARTED, NEEDS_PERMISSION, FAILED }
+
+    /** 可取消的下载句柄：断开当前连接并让读循环尽快退出。 */
+    class DownloadTask internal constructor(
+        private val worker: Thread,
+        private val activeConnection: AtomicReference<HttpURLConnection?>,
+        private val cancelled: AtomicBoolean,
+    ) {
+        fun cancel() {
+            cancelled.set(true)
+            activeConnection.get()?.disconnect()
+            worker.interrupt()
+        }
+
+        internal fun isCancelled(): Boolean = cancelled.get()
+    }
+
+    private class DownloadCancelledException : IOException("已取消下载")
+
+    private const val DOWNLOAD_FILE = "goodgym_update.apk"
+
+    private fun downloadTarget(context: Context): File =
+        File(File(context.cacheDir, "updates"), DOWNLOAD_FILE)
+
     private val main = Handler(Looper.getMainLooper())
 
     fun check(manifestUrl: String, currentCode: Int, onResult: (CheckResult) -> Unit) {
@@ -53,6 +79,8 @@ object UpdateManager {
             val result = try {
                 if (manifestUrl.isBlank()) {
                     CheckResult.Error("尚未设置更新地址")
+                } else if (!UpdatePolicy.isHttpsUrl(manifestUrl)) {
+                    CheckResult.Error("更新地址必须使用 HTTPS")
                 } else {
                     val conn = (URL(manifestUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 10_000
@@ -134,49 +162,85 @@ object UpdateManager {
     private const val SLOW_CHECK_MS = 8_000L
     private const val SLOW_MIN_BYTES = 128 * 1024L
 
-    /** 按顺序尝试主源与镜像，成功返回文件；进度回调 (百分比, 字节/秒)，总长未知时百分比为 -1 */
+    /**
+     * 按顺序尝试主源与镜像，返回可取消句柄；进度回调 (百分比, 字节/秒)，总长未知时百分比为 -1。
+     * 只接受 HTTPS；总长已知时必须收满；SHA 不匹配会删文件并换下一源。
+     */
     fun download(
         context: Context,
         urls: List<String>,
         expectedSha256: String,
         onProgress: (percent: Int, speedBps: Long) -> Unit,
         onDone: (File?, String?) -> Unit,
-    ) {
-        Thread {
+    ): DownloadTask {
+        val activeConnection = AtomicReference<HttpURLConnection?>(null)
+        val cancelled = AtomicBoolean(false)
+        lateinit var worker: Thread
+        worker = Thread {
             var lastError: String? = null
+            var result: File? = null
             for (url in urls) {
+                if (cancelled.get()) {
+                    lastError = "已取消下载"
+                    break
+                }
+                if (!UpdatePolicy.isHttpsUrl(url)) {
+                    lastError = "更新地址必须使用 HTTPS"
+                    continue
+                }
                 try {
-                    val file = downloadFrom(context, url, onProgress)
-                    if (expectedSha256.isNotBlank() && sha256Of(file) != expectedSha256) {
+                    val file = downloadFrom(
+                        context, url, onProgress, activeConnection, cancelled)
+                    if (expectedSha256.isNotBlank() &&
+                        sha256Of(file) != expectedSha256.lowercase()
+                    ) {
                         file.delete()
                         lastError = "安装包校验未通过，请重新下载"
                         continue
                     }
-                    main.post { onDone(file, null) }
-                    return@Thread
+                    result = file
+                    break
+                } catch (error: DownloadCancelledException) {
+                    lastError = "已取消下载"
+                    break
                 } catch (error: Exception) {
-                    lastError = error.message
+                    lastError = error.message ?: "下载失败"
                 }
             }
-            main.post { onDone(null, lastError ?: "下载失败，请检查网络后重试") }
-        }.apply { isDaemon = true }.start()
+            if (result == null) {
+                downloadTarget(context).delete()
+                if (cancelled.get()) lastError = "已取消下载"
+            }
+            val doneFile = result
+            val doneError = lastError
+            main.post {
+                if (doneFile != null) onDone(doneFile, null)
+                else onDone(null, doneError ?: "下载失败，请检查网络后重试")
+            }
+        }.apply { isDaemon = true }
+        val task = DownloadTask(worker, activeConnection, cancelled)
+        worker.start()
+        return task
     }
 
     private fun downloadFrom(
         context: Context,
         url: String,
         onProgress: (percent: Int, speedBps: Long) -> Unit,
+        activeConnection: AtomicReference<HttpURLConnection?>,
+        cancelled: AtomicBoolean,
     ): File {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 30_000
             setRequestProperty("User-Agent", "GoodGYMCam")
         }
+        activeConnection.set(conn)
+        val target = downloadTarget(context)
+        target.parentFile?.mkdirs()
         try {
             if (conn.responseCode !in 200..299) throw IOException("下载失败：HTTP ${conn.responseCode}")
             val total = conn.contentLengthLong
-            val target = File(File(context.cacheDir, "updates"), "goodgym_update.apk")
-            target.parentFile?.mkdirs()
             val startedAt = System.currentTimeMillis()
             var received = 0L
             var windowStart = startedAt
@@ -186,6 +250,7 @@ object UpdateManager {
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (cancelled.get()) throw DownloadCancelledException()
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
@@ -202,13 +267,23 @@ object UpdateManager {
                             throw IOException("下载过慢：$url")
                         }
                         val percent = if (total > 0) ((received * 100) / total).toInt() else -1
-                        main.post { onProgress(percent, speed) }
+                        if (!cancelled.get()) main.post { onProgress(percent, speed) }
                     }
                     output.flush()
                 }
             }
+            if (!UpdatePolicy.isComplete(total, received)) {
+                throw IOException("下载不完整（$received/$total 字节）")
+            }
             return target
+        } catch (error: Exception) {
+            target.delete()
+            if (cancelled.get() || error is DownloadCancelledException) {
+                throw DownloadCancelledException()
+            }
+            throw error
         } finally {
+            activeConnection.compareAndSet(conn, null)
             conn.disconnect()
         }
     }
@@ -227,11 +302,10 @@ object UpdateManager {
     }
 
     /**
-     * 调起系统安装器；返回 false 表示需要"安装未知应用"权限（已跳去设置页）
-     * 或调起安装器失败。缺少 REQUEST_INSTALL_PACKAGES 声明时，
+     * 调起系统安装器。缺少 REQUEST_INSTALL_PACKAGES 声明时，
      * canRequestPackageInstalls() 会抛 SecurityException——这里兜住，避免更新时崩溃。
      */
-    fun install(context: Context, apk: File): Boolean {
+    fun install(context: Context, apk: File): InstallResult {
         val needsPermission = try {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()
@@ -247,10 +321,10 @@ object UpdateManager {
                         Uri.parse("package:${context.packageName}"),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-                false
+                InstallResult.NEEDS_PERMISSION
             } catch (error: Exception) {
                 Log.e("UpdateManager", "open install settings failed: ${error.message}")
-                false
+                InstallResult.FAILED
             }
         }
         return try {
@@ -262,10 +336,10 @@ object UpdateManager {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
-            true
+            InstallResult.STARTED
         } catch (error: Exception) {
             Log.e("UpdateManager", "start installer failed: ${error.message}")
-            false
+            InstallResult.FAILED
         }
     }
 }
