@@ -430,6 +430,10 @@ class Translations:
             "zh": "连接",
             "en": "Connect",
         },
+        "cancel": {
+            "zh": "取消",
+            "en": "Cancel",
+        },
         "need_ip": {
             "zh": "请先填写手机的 IP 地址",
             "en": "Please enter the phone IP first",

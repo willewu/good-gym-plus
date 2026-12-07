@@ -103,7 +103,9 @@ class PhoneStreamDialog(QDialog):
         self.connect_button = QPushButton(T.get('connect'))
         buttons.addButton(self.test_button, QDialogButtonBox.ActionRole)
         buttons.addButton(self.connect_button, QDialogButtonBox.AcceptRole)
-        buttons.addButton(QDialogButtonBox.Cancel)
+        # 不用标准 Cancel 按钮：Qt 自带按钮没有加载中文翻译，会显示 "Cancel"
+        self.cancel_button = QPushButton(T.get('cancel'))
+        buttons.addButton(self.cancel_button, QDialogButtonBox.RejectRole)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
