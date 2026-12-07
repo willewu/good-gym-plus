@@ -682,35 +682,38 @@ class MainActivity : Activity(), LifecycleOwner {
                 )
             },
             onDone = { file, error ->
-                progress.dismiss()
                 activeDownload = null
-                if (downloadCancelledByUser) {
-                    statusView.text = "已取消更新"
-                } else if (file == null) {
-                    AlertDialog.Builder(this)
-                        .setTitle("下载失败")
-                        .setMessage(error ?: "请稍后重试")
-                        .setPositiveButton("好", null)
-                        .show()
-                } else {
-                    pendingApk = file
-                    when (UpdateManager.install(this, file)) {
-                        UpdateManager.InstallResult.STARTED -> Unit
-                        UpdateManager.InstallResult.NEEDS_PERMISSION -> {
-                            waitingForInstallPermission = true
-                            Toast.makeText(
-                                this,
-                                "已打开设置，请允许安装未知应用；返回后会提示继续安装",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        UpdateManager.InstallResult.FAILED -> {
-                            pendingApk = null
-                            AlertDialog.Builder(this)
-                                .setTitle("无法安装")
-                                .setMessage("无法调起系统安装器，请稍后重试")
-                                .setPositiveButton("好", null)
-                                .show()
+                // 下载线程可能在 Activity 已销毁后才回调，别碰已失效的窗口
+                if (!isFinishing && !isDestroyed) {
+                    progress.dismiss()
+                    if (downloadCancelledByUser) {
+                        statusView.text = "已取消更新"
+                    } else if (file == null) {
+                        AlertDialog.Builder(this)
+                            .setTitle("下载失败")
+                            .setMessage(error ?: "请稍后重试")
+                            .setPositiveButton("好", null)
+                            .show()
+                    } else {
+                        pendingApk = file
+                        when (UpdateManager.install(this, file)) {
+                            UpdateManager.InstallResult.STARTED -> Unit
+                            UpdateManager.InstallResult.NEEDS_PERMISSION -> {
+                                waitingForInstallPermission = true
+                                Toast.makeText(
+                                    this,
+                                    "已打开设置，请允许安装未知应用；返回后会提示继续安装",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            UpdateManager.InstallResult.FAILED -> {
+                                pendingApk = null
+                                AlertDialog.Builder(this)
+                                    .setTitle("无法安装")
+                                    .setMessage("无法调起系统安装器，请稍后重试")
+                                    .setPositiveButton("好", null)
+                                    .show()
+                            }
                         }
                     }
                 }
