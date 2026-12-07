@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -225,26 +226,46 @@ object UpdateManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** 调起系统安装器；返回 false 表示缺少"安装未知应用"权限（已跳去设置页） */
+    /**
+     * 调起系统安装器；返回 false 表示需要"安装未知应用"权限（已跳去设置页）
+     * 或调起安装器失败。缺少 REQUEST_INSTALL_PACKAGES 声明时，
+     * canRequestPackageInstalls() 会抛 SecurityException——这里兜住，避免更新时崩溃。
+     */
     fun install(context: Context, apk: File): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            context.startActivity(
-                Intent(
-                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            return false
+        val needsPermission = try {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+        } catch (error: Exception) {
+            Log.w("UpdateManager", "canRequestPackageInstalls failed: ${error.message}")
+            false  // 查询失败时按"可安装"处理，让系统安装器自己裁决
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (needsPermission) {
+            return try {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                false
+            } catch (error: Exception) {
+                Log.e("UpdateManager", "open install settings failed: ${error.message}")
+                false
+            }
         }
-        context.startActivity(intent)
-        return true
+        return try {
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", apk)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+            true
+        } catch (error: Exception) {
+            Log.e("UpdateManager", "start installer failed: ${error.message}")
+            false
+        }
     }
 }

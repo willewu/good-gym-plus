@@ -119,6 +119,9 @@ class MainActivity : Activity(), LifecycleOwner {
         if (debuggable && intent?.getBooleanExtra("check_update", false) == true) {
             updateButton.post { checkUpdates() }
         }
+        if (debuggable && intent?.getBooleanExtra("test_install", false) == true) {
+            toggleButton.post { testInstallCached() }
+        }
     }
 
     override fun onStart() {
@@ -702,5 +705,16 @@ class MainActivity : Activity(), LifecycleOwner {
         if (!debuggable) return null
         return intent?.getStringExtra("access_code")
             ?.takeIf { it.matches(Regex("\\d{4,8}")) }
+    }
+
+    /** 调试钩子：验证安装器能被调起（不触发下载） */
+    private fun testInstallCached() {
+        val apk = java.io.File(java.io.File(cacheDir, "updates"), "goodgym_update.apk")
+        if (!apk.exists()) {
+            android.util.Log.w("UpdateCheck", "test_install: no cached apk")
+            return
+        }
+        val started = UpdateManager.install(this, apk)
+        android.util.Log.i("UpdateCheck", "test_install started=$started")
     }
 }
